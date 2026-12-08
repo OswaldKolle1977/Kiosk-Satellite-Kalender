@@ -1,0 +1,291 @@
+{
+  "schemaVersion": 1,
+  "id": "waste-schedule",
+  "name": "Abfuhrplan",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.11.14",
+  "entryClass": "wasteschedule.WasteSchedulePlugin",
+  "description": "Zeigt die nächste Abfuhr von Gelber, Schwarzer, Blauer und Brauner Tonne aus einem Home-Assistant-Abfallkalender, mit Tonnen-Icons in der jeweiligen Farbe. Auf Wunsch blendet es sich am Vorabend einer Abfuhr automatisch ein und meldet „Abfuhr morgen“ an Home Assistant.",
+  "author": "Kiosk Satellite community",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "overlay",
+    "entities",
+    "host.read",
+    "ha"
+  ],
+  "settings": [
+    {
+      "key": "calendar",
+      "type": "entity",
+      "title": "Abfallkalender",
+      "default": "",
+      "includeHidden": true,
+      "group": "Kalender",
+      "description": "Die calendar.*-Entität mit den Abfuhrterminen, z. B. aus Waste Collection Schedule oder einem ICS-Kalender."
+    },
+    {
+      "key": "lookahead",
+      "type": "number",
+      "title": "Vorausschau",
+      "default": 28,
+      "min": 7,
+      "max": 60,
+      "step": 1,
+      "unit": "Tage",
+      "group": "Kalender",
+      "description": "So weit sucht das Plugin nach dem nächsten Termin jeder Tonne."
+    },
+    {
+      "key": "refreshMinutes",
+      "type": "number",
+      "title": "Aktualisieren alle",
+      "default": 60,
+      "min": 15,
+      "max": 360,
+      "step": 15,
+      "unit": "min",
+      "group": "Kalender",
+      "description": "Zusätzlich lädt das Plugin nach Mitternacht, beim Öffnen und bei Änderungen der Entität neu."
+    },
+    {
+      "key": "yellowName",
+      "type": "string",
+      "title": "Name",
+      "default": "Gelbe Tonne",
+      "group": "Gelbe Tonne"
+    },
+    {
+      "key": "yellowKeywords",
+      "type": "string",
+      "title": "Stichworte",
+      "default": "Gelbe Tonne, Gelber Sack, Wertstoff, Verpackung, Leichtverpackung, LVP",
+      "group": "Gelbe Tonne",
+      "description": "Kommagetrennt. Ein Termin gehört zu dieser Tonne, wenn sein Titel eines der Stichworte enthält (Groß-/Kleinschreibung egal). Leer lassen, um die Tonne auszublenden."
+    },
+    {
+      "key": "yellowColor",
+      "type": "color",
+      "title": "Farbe",
+      "default": "#F2C200",
+      "group": "Gelbe Tonne"
+    },
+    {
+      "key": "blackName",
+      "type": "string",
+      "title": "Name",
+      "default": "Restmüll",
+      "group": "Restmüll"
+    },
+    {
+      "key": "blackKeywords",
+      "type": "string",
+      "title": "Stichworte",
+      "default": "Restmüll, Restabfall, Hausmüll, Schwarze Tonne, Graue Tonne",
+      "group": "Restmüll",
+      "description": "Kommagetrennt. Ein Termin gehört zu dieser Tonne, wenn sein Titel eines der Stichworte enthält (Groß-/Kleinschreibung egal). Leer lassen, um die Tonne auszublenden."
+    },
+    {
+      "key": "blackColor",
+      "type": "color",
+      "title": "Farbe",
+      "default": "#424242",
+      "group": "Restmüll"
+    },
+    {
+      "key": "blueName",
+      "type": "string",
+      "title": "Name",
+      "default": "Papier",
+      "group": "Papier"
+    },
+    {
+      "key": "blueKeywords",
+      "type": "string",
+      "title": "Stichworte",
+      "default": "Papier, Pappe, Altpapier, Blaue Tonne, PPK",
+      "group": "Papier",
+      "description": "Kommagetrennt. Ein Termin gehört zu dieser Tonne, wenn sein Titel eines der Stichworte enthält (Groß-/Kleinschreibung egal). Leer lassen, um die Tonne auszublenden."
+    },
+    {
+      "key": "blueColor",
+      "type": "color",
+      "title": "Farbe",
+      "default": "#1E63D6",
+      "group": "Papier"
+    },
+    {
+      "key": "brownName",
+      "type": "string",
+      "title": "Name",
+      "default": "Biotonne",
+      "group": "Biotonne"
+    },
+    {
+      "key": "brownKeywords",
+      "type": "string",
+      "title": "Stichworte",
+      "default": "Bio, Braune Tonne, Grüne Tonne",
+      "group": "Biotonne",
+      "description": "Kommagetrennt. Ein Termin gehört zu dieser Tonne, wenn sein Titel eines der Stichworte enthält (Groß-/Kleinschreibung egal). Leer lassen, um die Tonne auszublenden."
+    },
+    {
+      "key": "brownColor",
+      "type": "color",
+      "title": "Farbe",
+      "default": "#8B5A2B",
+      "group": "Biotonne"
+    },
+    {
+      "key": "title",
+      "type": "string",
+      "title": "Überschrift",
+      "default": "Abfuhrplan",
+      "group": "Panel"
+    },
+    {
+      "key": "layout",
+      "type": "select",
+      "title": "Darstellung",
+      "default": "Kacheln",
+      "options": [
+        "Kacheln",
+        "Liste"
+      ],
+      "group": "Panel",
+      "description": "Kacheln nebeneinander oder eine Zeile je Tonne."
+    },
+    {
+      "key": "position",
+      "type": "select",
+      "title": "Position",
+      "default": "Unten",
+      "options": [
+        "Unten",
+        "Oben",
+        "Rechts",
+        "Links",
+        "Mitte"
+      ],
+      "group": "Panel"
+    },
+    {
+      "key": "width",
+      "type": "number",
+      "title": "Breite",
+      "default": 600,
+      "min": 280,
+      "max": 1000,
+      "step": 20,
+      "unit": "dp",
+      "group": "Panel"
+    },
+    {
+      "key": "textScale",
+      "type": "number",
+      "title": "Größe",
+      "default": 100,
+      "min": 70,
+      "max": 160,
+      "step": 10,
+      "unit": "%",
+      "group": "Panel",
+      "description": "Skaliert Text und Tonnen."
+    },
+    {
+      "key": "hideEmpty",
+      "type": "boolean",
+      "title": "Tonnen ohne Termin ausblenden",
+      "default": true,
+      "group": "Panel"
+    },
+    {
+      "key": "overPages",
+      "type": "boolean",
+      "title": "Auch über KS-Seiten anzeigen",
+      "default": false,
+      "group": "Panel"
+    },
+    {
+      "key": "showOnStart",
+      "type": "boolean",
+      "title": "Beim Start anzeigen",
+      "default": false,
+      "group": "Panel"
+    },
+    {
+      "key": "remind",
+      "type": "boolean",
+      "title": "Am Vortag automatisch einblenden",
+      "default": false,
+      "group": "Erinnerung",
+      "description": "Öffnet das Panel einmal am Abend vor einer Abfuhr."
+    },
+    {
+      "key": "remindHour",
+      "type": "number",
+      "title": "Ab",
+      "default": 18,
+      "min": 12,
+      "max": 23,
+      "step": 1,
+      "unit": "Uhr",
+      "group": "Erinnerung",
+      "visibleWhen": {
+        "key": "remind",
+        "equals": true
+      }
+    }
+  ],
+  "commands": [
+    {
+      "id": "toggle",
+      "title": "Abfuhrplan ein- oder ausblenden"
+    },
+    {
+      "id": "show",
+      "title": "Abfuhrplan anzeigen"
+    },
+    {
+      "id": "hide",
+      "title": "Abfuhrplan ausblenden"
+    },
+    {
+      "id": "refresh",
+      "title": "Abfuhrplan neu laden"
+    }
+  ],
+  "triggers": [],
+  "groups": [
+    {
+      "title": "Kalender",
+      "readingsTitle": "Abfuhr",
+      "readings": [
+        "text_sensor.next_pickup",
+        "text_sensor.tomorrow",
+        "binary_sensor.pickup_tomorrow",
+        "sensor.*"
+      ]
+    },
+    {
+      "title": "Gelbe Tonne"
+    },
+    {
+      "title": "Restmüll"
+    },
+    {
+      "title": "Papier"
+    },
+    {
+      "title": "Biotonne"
+    },
+    {
+      "title": "Panel"
+    },
+    {
+      "title": "Erinnerung"
+    }
+  ]
+}
