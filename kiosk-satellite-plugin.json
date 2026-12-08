@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "id": "upcoming-events",
   "name": "Kommende Termine",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "apiVersion": 1,
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.3",
   "entryClass": "upcomingevents.UpcomingEventsPlugin",
-  "description": "Zeigt die Termine der nächsten Tage aus einem wählbaren Home-Assistant-Kalender als eigene Karte auf dem Native Dashboard von Kiosk Satellite und auf Wunsch als Panel über dem Dashboard. Aktualisiert sich regelmäßig und sobald sich der Kalender ändert.",
+  "description": "Zeigt die Termine der nächsten Tage aus beliebig vielen Home-Assistant-Kalendern, zusammen nach Zeit sortiert, als eigene Karte auf dem Native Dashboard von Kiosk Satellite und auf Wunsch als Panel über dem Dashboard. Jeder Kalender bekommt eine eigene Farbe.",
   "author": "Kiosk Satellite community",
   "license": "Apache-2.0",
   "capabilities": [
@@ -20,13 +20,40 @@
   ],
   "settings": [
     {
-      "key": "calendar",
-      "type": "entity",
+      "key": "calendars",
+      "type": "list",
       "title": "Kalender",
-      "default": "",
-      "includeHidden": true,
       "group": "Kalender",
-      "description": "Die calendar.*-Entität, deren Termine angezeigt werden."
+      "addTitle": "Kalender hinzufügen",
+      "maxItems": 16,
+      "default": [],
+      "description": "Bis zu 16 calendar.*-Entitäten. Ihre Termine erscheinen zusammen in einer Liste, nach Zeit sortiert.",
+      "row": {
+        "title": "entity"
+      },
+      "fields": [
+        {
+          "key": "entity",
+          "type": "entity",
+          "title": "Kalender",
+          "required": true,
+          "includeHidden": true
+        },
+        {
+          "key": "color",
+          "type": "color",
+          "title": "Farbe",
+          "default": "#1E88E5"
+        }
+      ]
+    },
+    {
+      "key": "showColors",
+      "type": "boolean",
+      "title": "Farbe je Kalender anzeigen",
+      "default": true,
+      "group": "Kalender",
+      "description": "Ein Punkt in der Farbe des Kalenders vor jedem Termin im Panel. Die Dashboard-Karte hat dafür eine eigene Einstellung."
     },
     {
       "key": "days",
@@ -46,11 +73,11 @@
       "title": "Höchstens anzeigen",
       "default": 25,
       "min": 5,
-      "max": 60,
+      "max": 50,
       "step": 5,
       "unit": "Termine",
       "group": "Kalender",
-      "description": "Weitere Termine werden ausgelassen."
+      "description": "Weitere Termine werden ausgelassen. Die Dashboard-Karte zeigt höchstens 50."
     },
     {
       "key": "refreshMinutes",
@@ -160,7 +187,7 @@
       {
         "key": "agenda",
         "name": "Termine",
-        "description": "Die kommenden Termine aus dem Kalender, der im Plugin „Kommende Termine“ gewählt ist.",
+        "description": "Die kommenden Termine aus den Kalendern, die im Plugin „Kommende Termine“ gewählt sind.",
         "icon": "mdi:calendar-month",
         "group": "information",
         "template": "cards/agenda.json",
@@ -184,7 +211,13 @@
           {
             "key": "show_location",
             "type": "switch",
-            "name": "Ort anzeigen",
+            "name": "Ort und Zusatz anzeigen",
+            "default": true
+          },
+          {
+            "key": "show_colors",
+            "type": "switch",
+            "name": "Farbe je Kalender anzeigen",
             "default": true
           }
         ]
