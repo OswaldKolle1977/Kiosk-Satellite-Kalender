@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "upcoming-events",
   "name": "Kommende Termine",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "apiVersion": 1,
   "minAndroidSdk": 24,
   "minAppVersion": "2026.12.3",
@@ -166,6 +166,10 @@
     {
       "id": "refresh",
       "title": "Termine neu laden"
+    },
+    {
+      "id": "details",
+      "title": "Termindetails anzeigen"
     }
   ],
   "triggers": [],
