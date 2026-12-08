@@ -29,18 +29,29 @@ final class Agenda {
         final boolean allDay;
         /** The calendar entity the event comes from. */
         final String source;
+        final String description;
 
         Event(String summary, String location, long start, long end, boolean allDay) {
-            this(summary, location, start, end, allDay, "");
+            this(summary, location, start, end, allDay, "", "");
         }
 
         Event(String summary, String location, long start, long end, boolean allDay, String source) {
+            this(summary, location, start, end, allDay, source, "");
+        }
+
+        Event(String summary, String location, long start, long end, boolean allDay, String source, String description) {
             this.summary = summary;
             this.location = location;
             this.start = start;
             this.end = Math.max(start, end);
             this.allDay = allDay;
             this.source = source == null ? "" : source;
+            this.description = description == null ? "" : description;
+        }
+
+        /** Names the event in a dashboard link, the same as long as calendar, start and title stay. */
+        String key() {
+            return Long.toHexString((source + "|" + start + "|" + summary).hashCode() & 0xFFFFFFFFL);
         }
 
         @Override public int compareTo(Event other) {
@@ -71,9 +82,22 @@ final class Agenda {
         final boolean next;
         /** For the first event: "Als Nächstes · in 2 Tagen" or "Läuft gerade". Empty otherwise. */
         final String nextLabel;
+        /** For the detail popup: the event's key, calendar, place, note, full date and time, and how soon. */
+        final String key;
+        final String source;
+        final String location;
+        final String description;
+        final String when;
+        final String relative;
 
         Item(String day, String date, String time, String summary, String detail, String color, boolean allDay,
                 boolean ongoing, boolean next, String nextLabel) {
+            this(day, date, time, summary, detail, color, allDay, ongoing, next, nextLabel, "", "", "", "", "", "");
+        }
+
+        Item(String day, String date, String time, String summary, String detail, String color, boolean allDay,
+                boolean ongoing, boolean next, String nextLabel, String key, String source, String location,
+                String description, String when, String relative) {
             this.day = day;
             this.date = date;
             this.time = time;
@@ -84,10 +108,19 @@ final class Agenda {
             this.ongoing = ongoing;
             this.next = next;
             this.nextLabel = nextLabel;
+            this.key = key;
+            this.source = source;
+            this.location = location;
+            this.description = description;
+            this.when = when;
+            this.relative = relative;
         }
     }
 
     private static final String[] WEEKDAYS = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
+    private static final String[] DAY_NAMES = {"Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"};
+    private static final String[] MONTHS = {"Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+        "September", "Oktober", "November", "Dezember"};
 
     private static final Pattern DATE = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
     private static final Pattern DATE_TIME = Pattern.compile(
@@ -151,7 +184,8 @@ final class Agenda {
             if (end == null) end = allDay ? startOfDay(start, 1, zone) : start;
             String summary = text(event.get("summary")).trim();
             if (summary.isEmpty()) summary = "(Ohne Titel)";
-            parsed.add(new Event(summary, text(event.get("location")).trim(), start, end, allDay, entity));
+            parsed.add(new Event(summary, text(event.get("location")).trim(), start, end, allDay, entity,
+                text(event.get("description")).trim()));
         }
         Collections.sort(parsed);
         return parsed;
@@ -212,7 +246,8 @@ final class Agenda {
             }
             String color = colors == null ? null : colors.get(event.source);
             result.add(new Item(dayName(shown, now, zone), dayKey(shown, zone), timeText(event, shownDay, zone),
-                event.summary, detail(event, shownDay, zone), color, event.allDay, ongoing, first, label));
+                event.summary, detail(event, shownDay, zone), color, event.allDay, ongoing, first, label,
+                event.key(), event.source, event.location, event.description, when(event, zone), relative(event, now, zone)));
         }
         return result;
     }
@@ -261,6 +296,44 @@ final class Agenda {
         }
         if (until.isEmpty()) return event.location;
         return event.location.isEmpty() ? until : until + " | " + event.location;
+    }
+
+    /** The full date and time, such as "Donnerstag, 10. Dezember · 17:00 – 18:00 Uhr". */
+    static String when(Event event, TimeZone zone) {
+        long startDay = startOfDay(event.start, 0, zone);
+        if (event.allDay) {
+            long lastDay = startOfDay(event.end - 1, 0, zone);
+            if (lastDay > startDay) return longDate(event.start, zone) + " – " + longDate(lastDay, zone);
+            return longDate(event.start, zone) + " · ganztägig";
+        }
+        String from = clock(event.start, zone);
+        if (event.end == event.start) return longDate(event.start, zone) + " · " + from + " Uhr";
+        boolean sameDay = startOfDay(event.end, 0, zone) == startDay || event.end == startOfDay(event.start, 1, zone);
+        if (sameDay) return longDate(event.start, zone) + " · " + from + " – " + clock(event.end, zone) + " Uhr";
+        return longDate(event.start, zone) + ", " + from + " Uhr – " + longDate(event.end, zone) + ", " + clock(event.end, zone) + " Uhr";
+    }
+
+    /** How soon: "in 20 Minuten", "in 3 Stunden", "heute", "morgen", "in 2 Tagen" or "läuft gerade". */
+    static String relative(Event event, long now, TimeZone zone) {
+        if (event.start <= now && event.end > now) return event.allDay ? "heute" : "läuft gerade, bis " + clock(event.end, zone) + " Uhr";
+        if (event.end <= now) return "vorbei";
+        int inDays = daysBetween(startOfDay(now, 0, zone), startOfDay(event.start, 0, zone));
+        if (inDays == 0) {
+            if (event.allDay) return "heute";
+            long minutes = Math.max(1, (event.start - now + 59_999) / 60_000);
+            if (minutes < 60) return minutes == 1 ? "in 1 Minute" : "in " + minutes + " Minuten";
+            long hours = minutes / 60;
+            return hours == 1 ? "in 1 Stunde" : "in " + hours + " Stunden";
+        }
+        return inDays == 1 ? "morgen" : "in " + inDays + " Tagen";
+    }
+
+    /** The weekday, day and month written out, such as "Donnerstag, 10. Dezember". */
+    static String longDate(long time, TimeZone zone) {
+        Calendar calendar = Calendar.getInstance(zone, GERMAN);
+        calendar.setTimeInMillis(time);
+        return DAY_NAMES[calendar.get(Calendar.DAY_OF_WEEK) - 1] + ", " + calendar.get(Calendar.DAY_OF_MONTH) + ". "
+            + MONTHS[calendar.get(Calendar.MONTH)];
     }
 
     static int daysBetween(long fromMidnight, long toMidnight) {
