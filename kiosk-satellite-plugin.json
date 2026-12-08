@@ -5,9 +5,9 @@
   "version": "1.0.0",
   "apiVersion": 1,
   "minAndroidSdk": 24,
-  "minAppVersion": "2026.11.14",
+  "minAppVersion": "2026.12.3",
   "entryClass": "upcomingevents.UpcomingEventsPlugin",
-  "description": "Zeigt die Termine der nächsten Tage aus einem wählbaren Home-Assistant-Kalender in einem Panel über dem Dashboard. Aktualisiert sich regelmäßig und sobald sich der Kalender ändert. Öffnen per Geste, Drawer, Dashboard-Link oder Home-Assistant-Button.",
+  "description": "Zeigt die Termine der nächsten Tage aus einem wählbaren Home-Assistant-Kalender als eigene Karte auf dem Native Dashboard von Kiosk Satellite und auf Wunsch als Panel über dem Dashboard. Aktualisiert sich regelmäßig und sobald sich der Kalender ändert.",
   "author": "Kiosk Satellite community",
   "license": "Apache-2.0",
   "capabilities": [
@@ -15,7 +15,8 @@
     "entities",
     "host.read",
     "host.control",
-    "ha"
+    "ha",
+    "dashboard.card"
   ],
   "settings": [
     {
@@ -153,5 +154,41 @@
     {
       "title": "Panel"
     }
-  ]
+  ],
+  "dashboard": {
+    "cards": [
+      {
+        "key": "agenda",
+        "name": "Termine",
+        "description": "Die kommenden Termine aus dem Kalender, der im Plugin „Kommende Termine“ gewählt ist.",
+        "icon": "mdi:calendar-month",
+        "group": "information",
+        "template": "cards/agenda.json",
+        "size": {
+          "columns": 6,
+          "rows": 6
+        },
+        "settings": [
+          {
+            "key": "title",
+            "type": "text",
+            "name": "Überschrift",
+            "placeholder": "Name des Kalenders"
+          },
+          {
+            "key": "show_header",
+            "type": "switch",
+            "name": "Kopfzeile anzeigen",
+            "default": true
+          },
+          {
+            "key": "show_location",
+            "type": "switch",
+            "name": "Ort anzeigen",
+            "default": true
+          }
+        ]
+      }
+    ]
+  }
 }

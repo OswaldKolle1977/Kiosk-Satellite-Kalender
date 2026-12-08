@@ -1,7 +1,8 @@
 # Kommende Termine – Plugin für Kiosk Satellite
 
-Zeigt die Termine der nächsten Tage (Standard: 7) aus einem frei wählbaren Home-Assistant-Kalender in einem Panel über dem Dashboard.
+Zeigt die Termine der nächsten Tage (Standard: 7) aus einem frei wählbaren Home-Assistant-Kalender als **eigene Karte auf dem Native Dashboard** von Kiosk Satellite und auf Wunsch als Panel über jedem Dashboard.
 
+- **Dashboard-Karte „Termine“:** passt sich dem Skin des Native Dashboards an, Kopfzeile und Ort lassen sich pro Karte ausblenden
 - **Kalender wählbar** über die Entitätsauswahl von Kiosk Satellite (jede `calendar.*`-Entität: Google, CalDAV, Local Calendar, Abfallkalender …)
 - **Nach Tagen gruppiert**: „Heute“, „Morgen“, „Donnerstag, 10. Dezember“ …, mit Uhrzeit, Titel und Ort
 - Ganztägige und mehrtägige Termine („bis So. 13.12.“), Termine über Mitternacht und **laufende Termine** (hervorgehoben)
@@ -14,7 +15,7 @@ Die Termine kommen über die Aktion `calendar.get_events` und die bestehende Hom
 
 ## Voraussetzungen
 
-- Kiosk Satellite **2026.11.14** oder neuer
+- Kiosk Satellite **2026.12.3** oder neuer (Native-Dashboard-Karten)
 - In Kiosk Satellite eingerichtete Home-Assistant-Verbindung
 - Eine Kalender-Entität in Home Assistant
 
@@ -27,11 +28,19 @@ Jeder Push auf `main` baut das Plugin mit GitHub Actions. Gibt es für die Versi
 
 Danach das Plugin aktivieren und in den Einstellungen unter **Kalender** die Entität wählen.
 
+## Karte aufs Native Dashboard legen
+
+1. Native Dashboard bearbeiten und **Karte hinzufügen** wählen.
+2. Unter *Information* die Karte **Termine** wählen. Sie startet 6 Spalten breit und 6 Reihen hoch, größer passen mehr Termine hinein.
+3. In den Karteneinstellungen bei Bedarf *Überschrift*, *Kopfzeile anzeigen* und *Ort anzeigen* ändern.
+
+Die Karte zeigt immer den Kalender aus den Plugin-Einstellungen. Termine, die nicht mehr in die Karte passen, werden unten abgeschnitten. *Höchstens anzeigen* in den Plugin-Einstellungen begrenzt die Anzahl.
+
 Für eine neue Version `version` in `kiosk-satellite-plugin.json` erhöhen und pushen.
 
 Lokal bauen: `python3 tools/fetch_sdk.py` holt SDK und Build-Werkzeuge, danach `python3 tools/test.py` und `python3 tools/build.py` (braucht JDK 17+ und ein Android SDK mit `ANDROID_HOME`).
 
-## Öffnen
+## Panel öffnen
 
 Das Panel hat vier Aktionen: **Termine ein- oder ausblenden**, **Termine anzeigen**, **Termine ausblenden** und **Termine neu laden**.
 
@@ -69,7 +78,8 @@ src/upcomingevents/
   UpcomingEventsPlugin.java         Lebenszyklus, Home-Assistant-Abfrage, Aktualisierung, Readings
   Agenda.java                       Antwort von calendar.get_events lesen, nach Tagen gruppieren, deutsch formatieren
   EventsPanel.java                  Das native Overlay (Android-Views im Kiosk-Satellite-Theme)
-  Snapshot.java                     Unveränderlicher Inhalt des Panels
+  Snapshot.java                     Unveränderlicher Inhalt von Karte und Panel
+assets/cards/agenda.json            Vorlage der Dashboard-Karte
 tests/                              Tests ohne Gerät (python3 tools/test.py)
 tools/fetch_sdk.py                  Holt SDK und Build-Werkzeuge (festgelegter Stand)
 tools/test.py                       Führt die Tests aus
