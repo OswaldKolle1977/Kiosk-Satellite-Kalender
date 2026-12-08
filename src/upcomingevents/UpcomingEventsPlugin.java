@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package upcomingevents;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -14,12 +15,15 @@ import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
 
 /**
- * Shows the events of a chosen Home Assistant calendar for the coming days in a native overlay. The events come from
- * calendar.get_events through KS's own Home Assistant connection, refresh on a schedule and whenever the calendar
- * entity changes, and the next one is published as a reading.
+ * Shows the events of a chosen Home Assistant calendar for the coming days as a card on Kiosk Satellite's native
+ * dashboards and, on demand, in a native overlay. The events come from calendar.get_events through KS's own Home
+ * Assistant connection, refresh on a schedule and whenever the calendar entity changes, and the next one is published
+ * as a reading.
  */
 public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     static final String OVERLAY = "events";
+    /** The card data key, read by the card template as {@code data.agenda}. */
+    static final String CARD_DATA = "agenda";
     /** Do not ask Home Assistant again within this time when only the entity nudges a refresh. */
     static final long MIN_REFRESH_GAP_MS = 20_000L;
 
@@ -52,6 +56,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     private String lastNext;
     private int lastCount = -1;
     private String lastSpecKey = "";
+    private Map<String, Object> lastCardData;
 
     /** The zone of the kiosk. A method so tests can pin it. */
     TimeZone zone() { return TimeZone.getDefault(); }
@@ -280,7 +285,54 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     // ---- Output ----------------------------------------------------------------------------------------------------
 
     private void render() {
-        if (panel != null) panel.update(snapshot());
+        Snapshot snapshot = snapshot();
+        if (panel != null) panel.update(snapshot);
+        publishCard(snapshot);
+    }
+
+    /** Hands what the panel shows to the native dashboard card, only when it changed. */
+    private void publishCard(Snapshot snapshot) {
+        if (host == null) return;
+        Map<String, Object> data = cardData(snapshot);
+        if (data.equals(lastCardData)) return;
+        try {
+            host.publishCardData(CARD_DATA, data);
+            lastCardData = data;
+        } catch (UnsupportedOperationException | LinkageError olderRelease) {
+            // Kiosk Satellite releases without native dashboard cards: the overlay still works.
+        }
+    }
+
+    static Map<String, Object> cardData(Snapshot snapshot) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("title", snapshot.title);
+        data.put("subtitle", snapshot.subtitle);
+        data.put("message", snapshot.message);
+        data.put("error", snapshot.error);
+        List<Object> days = new ArrayList<>();
+        for (Agenda.Day day : snapshot.days) {
+            List<Object> rows = new ArrayList<>();
+            for (Agenda.Row row : day.rows) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("time", row.time);
+                item.put("summary", clip(row.summary));
+                item.put("location", clip(row.location));
+                item.put("ongoing", row.ongoing);
+                rows.add(item);
+            }
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("label", day.label);
+            entry.put("date", day.date);
+            entry.put("rows", rows);
+            days.add(entry);
+        }
+        data.put("days", days);
+        return data;
+    }
+
+    /** Card data strings are limited to 4096 characters. Calendar titles never need that many. */
+    private static String clip(String text) {
+        return text.length() > 300 ? text.substring(0, 300) : text;
     }
 
     Snapshot snapshot() {
