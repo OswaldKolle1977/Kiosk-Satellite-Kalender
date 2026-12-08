@@ -25,6 +25,7 @@ final class EventsPanel implements OverlayFactory {
     private final Listener listener;
     private volatile Snapshot snapshot;
     private volatile int textScale = 100;
+    private volatile boolean showColors = true;
     // Only touched on the main thread.
     private LinearLayout root;
     private KsTheme theme;
@@ -43,6 +44,10 @@ final class EventsPanel implements OverlayFactory {
 
     void setTextScale(int percent) {
         textScale = Math.max(50, Math.min(200, percent));
+    }
+
+    void setShowColors(boolean show) {
+        showColors = show;
     }
 
     @Override public View create(Context context, KsTheme theme) {
@@ -146,6 +151,20 @@ final class EventsPanel implements OverlayFactory {
         background.setCornerRadius(t.px(t.radiusRow()));
         background.setColor(role(t, row.ongoing ? "primaryContainer" : "surfaceContainerHighest", "surface"));
         line.setBackground(background);
+
+        if (showColors && !row.color.isEmpty()) {
+            // A dot in the calendar's color, level with the first line.
+            View dot = new View(context);
+            GradientDrawable shape = new GradientDrawable();
+            shape.setShape(GradientDrawable.OVAL);
+            shape.setColor(Agenda.parseColor(row.color, 0xFF888888));
+            dot.setBackground(shape);
+            int size = t.px(scaled(10));
+            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(size, size);
+            dotParams.topMargin = t.px(scaled(5));
+            dotParams.rightMargin = t.px(10);
+            line.addView(dot, dotParams);
+        }
 
         TextView time = text(context, t, row.time, 13.5f, 500, row.ongoing ? "onPrimaryContainer" : "onSurfaceVariant");
         line.addView(time, new LinearLayout.LayoutParams(t.px(scaled(100)), LinearLayout.LayoutParams.WRAP_CONTENT));

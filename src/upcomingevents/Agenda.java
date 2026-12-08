@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Turns the response of Home Assistant's calendar.get_events into days and rows ready to draw. Plain Java without
+ * Turns the responses of Home Assistant's calendar.get_events into days and rows ready to draw. Plain Java without
  * java.time, so it runs on Android 7 and in the JVM tests.
  */
 final class Agenda {
@@ -27,20 +27,28 @@ final class Agenda {
         final long start;
         final long end;
         final boolean allDay;
+        /** The calendar entity the event comes from. */
+        final String source;
 
         Event(String summary, String location, long start, long end, boolean allDay) {
+            this(summary, location, start, end, allDay, "");
+        }
+
+        Event(String summary, String location, long start, long end, boolean allDay, String source) {
             this.summary = summary;
             this.location = location;
             this.start = start;
             this.end = Math.max(start, end);
             this.allDay = allDay;
+            this.source = source == null ? "" : source;
         }
 
         @Override public int compareTo(Event other) {
             // All-day events first on a day, then by start time, then by title.
             if (start != other.start) return start < other.start ? -1 : 1;
             if (allDay != other.allDay) return allDay ? -1 : 1;
-            return summary.compareToIgnoreCase(other.summary);
+            int bySummary = summary.compareToIgnoreCase(other.summary);
+            return bySummary != 0 ? bySummary : source.compareTo(other.source);
         }
     }
 
@@ -50,12 +58,19 @@ final class Agenda {
         final String summary;
         final String location;
         final boolean ongoing;
+        /** The color of the event's calendar as #RRGGBB, or empty. */
+        final String color;
 
         Row(String time, String summary, String location, boolean ongoing) {
+            this(time, summary, location, ongoing, "");
+        }
+
+        Row(String time, String summary, String location, boolean ongoing, String color) {
             this.time = time;
             this.summary = summary;
             this.location = location;
             this.ongoing = ongoing;
+            this.color = color == null ? "" : color;
         }
     }
 
@@ -133,7 +148,7 @@ final class Agenda {
             if (end == null) end = allDay ? startOfDay(start, 1, zone) : start;
             String summary = text(event.get("summary")).trim();
             if (summary.isEmpty()) summary = "(Ohne Titel)";
-            parsed.add(new Event(summary, text(event.get("location")).trim(), start, end, allDay));
+            parsed.add(new Event(summary, text(event.get("location")).trim(), start, end, allDay, entity));
         }
         Collections.sort(parsed);
         return parsed;
@@ -176,6 +191,11 @@ final class Agenda {
      * rows are kept.
      */
     static List<Day> days(List<Event> events, long now, int days, int limit, TimeZone zone) {
+        return days(events, now, days, limit, zone, null);
+    }
+
+    /** As {@link #days}, with each row in the color its calendar has in {@code colors}. */
+    static List<Day> days(List<Event> events, long now, int days, int limit, TimeZone zone, Map<String, String> colors) {
         long today = startOfDay(now, 0, zone);
         long windowEnd = startOfDay(now, days, zone);
         List<Day> result = new ArrayList<>();
@@ -191,7 +211,8 @@ final class Agenda {
                 current = findOrAdd(result, key, dayLabel(shown, now, zone));
             }
             boolean ongoing = !event.allDay && event.start <= now && event.end > now;
-            current.rows.add(new Row(timeText(event, shown, zone), event.summary, event.location, ongoing));
+            String color = colors == null ? null : colors.get(event.source);
+            current.rows.add(new Row(timeText(event, shown, zone), event.summary, event.location, ongoing, color));
             count++;
         }
         return result;
@@ -265,6 +286,12 @@ final class Agenda {
     }
 
     // ---- Helpers -------------------------------------------------------------------------------------------------
+
+    /** "#RRGGBB" to an opaque color, or the fallback. */
+    static int parseColor(String text, int fallback) {
+        if (text == null || !text.matches("#[0-9a-fA-F]{6}")) return fallback;
+        return 0xFF000000 | Integer.parseInt(text.substring(1), 16);
+    }
 
     static Map<?, ?> map(Object value) {
         return value instanceof Map ? (Map<?, ?>) value : Collections.emptyMap();
