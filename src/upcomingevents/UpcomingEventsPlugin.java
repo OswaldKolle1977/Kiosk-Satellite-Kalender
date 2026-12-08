@@ -112,7 +112,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
             }
         }
         int previousDays = days;
-        days = integer(settings.get("days"), 7, 1, 31);
+        days = integer(settings.get("days"), 7, 1, 50);
         // The card draws at most 50 rows.
         maxEvents = integer(settings.get("maxEvents"), 25, 1, 50);
         refreshMinutes = integer(settings.get("refreshMinutes"), 15, 1, 240);
