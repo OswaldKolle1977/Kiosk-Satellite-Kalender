@@ -96,6 +96,27 @@ public final class AgendaTest {
         assert Agenda.parseColor("#E53935", 0) == 0xFFE53935 && Agenda.parseColor("rot", 7) == 7;
         assert Agenda.shortDate(Agenda.parseTime("2026-12-24", BERLIN), BERLIN).equals("Do 24.12.");
 
+        // The popup's lines: the full date and time, and how soon.
+        assert arzt.when.equals("Mittwoch, 9. Dezember · 17:00 – 18:00 Uhr") : arzt.when;
+        assert arzt.relative.equals("in 2 Tagen") && arzt.source.equals("calendar.familie");
+        assert arzt.key.equals(later.get(0).key()) && arzt.key.matches("[0-9a-f]{1,16}");
+        assert urlaub.when.equals("Dienstag, 1. Dezember – Mittwoch, 9. Dezember") : urlaub.when;
+        assert urlaub.relative.equals("heute");
+        assert items.get(2).when.equals("Mittwoch, 9. Dezember · ganztägig") && items.get(2).relative.equals("morgen");
+        assert nacht.when.equals("Donnerstag, 10. Dezember, 22:00 Uhr – Freitag, 11. Dezember, 06:00 Uhr") : nacht.when;
+        assert training.relative.equals("läuft gerade, bis 20:30 Uhr") : training.relative;
+        assert zahnarzt.location.equals("Praxis Dr. Weiß") && zahnarzt.relative.equals("morgen");
+        long soon = Agenda.parseTime("2026-12-09T16:35:00+01:00", BERLIN);
+        assert Agenda.relative(later.get(0), soon, BERLIN).equals("in 25 Minuten");
+        assert Agenda.relative(later.get(0), Agenda.parseTime("2026-12-09T13:30:00+01:00", BERLIN), BERLIN).equals("in 3 Stunden");
+        assert Agenda.relative(later.get(0), Agenda.parseTime("2026-12-09T16:00:00+01:00", BERLIN), BERLIN).equals("in 1 Stunde");
+        List<Map<String, Object>> noted = new ArrayList<>();
+        Map<String, Object> withNote = event("Elternabend", "2026-12-10T19:00:00+01:00", "2026-12-10T21:00:00+01:00", "Schule");
+        withNote.put("description", "  Unterlagen mitbringen ");
+        noted.add(withNote);
+        Agenda.Item elternabend = Agenda.items(Agenda.parse(response("calendar.familie", noted), "calendar.familie", BERLIN), now, 7, 50, BERLIN, null).get(0);
+        assert elternabend.description.equals("Unterlagen mitbringen") && elternabend.location.equals("Schule");
+
         // A response that names no calendar, or none at all, gives what it can.
         assert Agenda.parse(Collections.singletonMap("response", Collections.singletonMap("calendar.other", Collections.singletonMap("events", list))), "calendar.familie", BERLIN).size() == 8;
         assert Agenda.parse(null, "calendar.familie", BERLIN).isEmpty();

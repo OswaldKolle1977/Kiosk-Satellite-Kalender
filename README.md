@@ -10,7 +10,7 @@ Zeigt die Termine der nächsten Tage (Standard: 7) aus **beliebig vielen Home-As
 - **Als Nächstes:** Der nächste Termin ist hervorgehoben und trägt „Als Nächstes · in 2 Tagen“ bzw. „Läuft gerade“. Oben rechts steht, wie viele Termine anstehen.
 - Ganztägige und mehrtägige Termine („bis So 13.12.“) und Termine über Mitternacht
 - **Aktualisiert sich selbst**: im eingestellten Intervall, nach Mitternacht, beim Öffnen des Panels und sobald sich eine der Kalender-Entitäten ändert
-- **Tippen auf einen Termin** im Panel öffnet den Kalender von Kiosk Satellite an diesem Tag
+- **Tippen auf einen Termin** – auf der Karte oder im Panel – öffnet ein Popup mit den Details: Kalender, Titel, „Wann“ mit vollem Datum und Uhrzeit sowie „in 2 Tagen“, dazu Ort und Notiz. Von dort führt „Im Kalender öffnen“ in den Kalender von Kiosk Satellite.
 - Stellt **„Nächster Termin“** und **„Kommende Termine“** (Anzahl) als Readings bereit; mit ESPHome landen sie auch als Sensoren in Home Assistant
 - Passt sich dem hellen und dunklen Theme von Kiosk Satellite an
 
@@ -47,7 +47,7 @@ Lokal bauen: `python3 tools/fetch_sdk.py` holt SDK und Build-Werkzeuge, danach `
 
 ## Panel öffnen
 
-Das Panel hat vier Aktionen: **Termine ein- oder ausblenden**, **Termine anzeigen**, **Termine ausblenden** und **Termine neu laden**.
+Das Panel hat vier Aktionen: **Termine ein- oder ausblenden**, **Termine anzeigen**, **Termine ausblenden** und **Termine neu laden**. Dazu kommt **Termindetails anzeigen**, das ohne weitere Angabe das Popup des nächsten Termins öffnet.
 
 - **Geste:** Gestures → *Run a plugin action* → Kommende Termine → *Termine ein- oder ausblenden*
 - **Drawer:** auf der Plugin-Seite die Aktion für den Drawer freigeben
@@ -84,6 +84,7 @@ src/upcomingevents/
   UpcomingEventsPlugin.java         Lebenszyklus, Abfrage aller Kalender nacheinander, Aktualisierung, Readings
   Agenda.java                       Antworten von calendar.get_events lesen, zusammenführen, als Zeilen aufbereiten
   EventsPanel.java                  Das native Overlay (Android-Views im Kiosk-Satellite-Theme)
+  DetailPanel.java                  Das Popup mit den Details eines Termins
   Snapshot.java                     Unveränderlicher Inhalt von Karte und Panel
 assets/cards/agenda.json            Vorlage der Dashboard-Karte
 tests/                              Tests ohne Gerät (python3 tools/test.py)

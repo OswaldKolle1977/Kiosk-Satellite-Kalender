@@ -15,6 +15,7 @@ public final class UpcomingEventsPluginTest {
         final List<CommandCallback> haCallbacks = new ArrayList<>();
         final Map<String, Object> readings = new HashMap<>();
         final Map<String, OverlaySpec> overlays = new HashMap<>();
+        final Map<String, OverlayFactory> factories = new HashMap<>();
         final List<String> commands = new ArrayList<>();
         final Map<String, Map<String, Object>> cards = new HashMap<>();
         int overlayShows;
@@ -40,6 +41,7 @@ public final class UpcomingEventsPluginTest {
         public void showOverlay(String key, OverlaySpec spec, OverlayFactory factory) {
             assert key.matches("[a-z][a-z0-9_]{0,39}");
             overlays.put(key, spec);
+            factories.put(key, factory);
             overlayShows++;
         }
         public void hideOverlay(String key) { overlays.remove(key); }
@@ -273,8 +275,35 @@ public final class UpcomingEventsPluginTest {
         plugin.execute("hide", Collections.emptyMap());
         assert host.overlays.isEmpty();
 
-        // Tapping a day opens the KS calendar on it.
+        // Tapping an event in the panel opens its details in a popup over the panel.
         plugin.execute("show", Collections.emptyMap());
+        String meetingKey = plugin.snapshot().items.get(0).key;
+        String muellKey = plugin.snapshot().items.get(2).key;
+        plugin.onEvent("ks.ha.entity.calendar.familie", state);
+        plugin.onSelect(muellKey);
+        OverlaySpec popup = host.overlays.get(UpcomingEventsPlugin.DETAILS);
+        assert popup != null && OverlaySpec.CENTER.equals(popup.anchor()) && host.overlays.containsKey(UpcomingEventsPlugin.OVERLAY);
+        DetailPanel.Detail detail = ((DetailPanel) host.factories.get(UpcomingEventsPlugin.DETAILS)).detail();
+        assert detail.summary.equals("Müll") && detail.calendar.equals("Familie") : detail.calendar;
+        assert detail.when.equals("Donnerstag, 10. Dezember · ganztägig") && detail.relative.equals("in 2 Tagen") : detail.relative;
+        assert detail.date.equals("2026-12-10");
+        plugin.onCloseDetails();
+        assert !host.overlays.containsKey(UpcomingEventsPlugin.DETAILS);
+
+        // The card's link passes the key, a calendar without a name shows its entity.
+        plugin.execute("details", Collections.singletonMap("args", Collections.singletonList(meetingKey)));
+        detail = ((DetailPanel) host.factories.get(UpcomingEventsPlugin.DETAILS)).detail();
+        assert detail.summary.equals("Team-Meeting") && detail.calendar.equals("calendar.arbeit") && detail.location.equals("Büro");
+        assert detail.when.equals("Mittwoch, 9. Dezember · 08:30 – 09:30 Uhr") && detail.relative.equals("morgen");
+        // Without a key, or with a stale or odd one, the next event.
+        plugin.execute("details", Collections.emptyMap());
+        assert ((DetailPanel) host.factories.get(UpcomingEventsPlugin.DETAILS)).detail().summary.equals("Team-Meeting");
+        plugin.execute("details", Collections.singletonMap("args", Collections.singletonList("<script>")));
+        assert ((DetailPanel) host.factories.get(UpcomingEventsPlugin.DETAILS)).detail().summary.equals("Team-Meeting");
+        Map<?, ?> cardRow = (Map<?, ?>) ((List<?>) host.cards.get("agenda").get("items")).get(2);
+        assert muellKey.equals(cardRow.get("key"));
+
+        // "Im Kalender öffnen" closes both and opens the KS calendar on that day.
         plugin.onOpenDay("2026-12-10");
         assert host.overlays.isEmpty();
         assert host.commands.get(0).startsWith("openCalendar") && host.commands.get(0).contains("2026-12-10");
