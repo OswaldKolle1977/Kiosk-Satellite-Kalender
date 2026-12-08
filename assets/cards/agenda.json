@@ -122,6 +122,10 @@
                       ]
                     }
                   ]
+                },
+                "tap": {
+                  "action": "navigate",
+                  "navigation_path": "='ks://plugin/upcoming-events/details/' + item.key"
                 }
               },
               {

@@ -20,7 +20,8 @@ final class EventsPanel implements OverlayFactory {
     interface Listener {
         void onClose();
         void onRefresh();
-        void onOpenDay(String date);
+        /** A tap on an event: show its details. */
+        void onSelect(String key);
     }
 
     private final Listener listener;
@@ -151,7 +152,7 @@ final class EventsPanel implements OverlayFactory {
         line.setGravity(Gravity.CENTER_VERTICAL);
         int pad = t.px(t.inset());
         line.setPadding(item.next ? pad - t.px(3) : pad, t.px(10), pad, t.px(10));
-        line.setOnClickListener(v -> listener.onOpenDay(item.date));
+        line.setOnClickListener(v -> listener.onSelect(item.key));
 
         LinearLayout when = new LinearLayout(context);
         when.setOrientation(LinearLayout.VERTICAL);
