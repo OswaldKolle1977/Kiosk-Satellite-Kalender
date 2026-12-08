@@ -16,7 +16,9 @@ public final class UpcomingEventsPluginTest {
         final Map<String, Object> readings = new HashMap<>();
         final Map<String, OverlaySpec> overlays = new HashMap<>();
         final List<String> commands = new ArrayList<>();
+        final Map<String, Map<String, Object>> cards = new HashMap<>();
         int overlayShows;
+        int cardPublishes;
         String status = "";
         boolean statusError;
 
@@ -37,6 +39,11 @@ public final class UpcomingEventsPluginTest {
             overlayShows++;
         }
         public void hideOverlay(String key) { overlays.remove(key); }
+        public void publishCardData(String key, Map<String, Object> data) {
+            assert key.matches("[a-z][a-zA-Z0-9_]*");
+            cards.put(key, data);
+            cardPublishes++;
+        }
         public void publishTextSensor(String key, String name, String state) { assert state.length() <= 512; readings.put(key, state); }
         public void removeTextSensor(String key) { readings.remove(key); }
         public void publishSensor(String key, String name, Map<String, Object> metadata, Double state) { readings.put(key, state); }
@@ -84,6 +91,7 @@ public final class UpcomingEventsPluginTest {
         plugin.start(host, settings(""));
         assert host.haCalls.isEmpty();
         assert plugin.snapshot().message.contains("Kalender wählen");
+        assert String.valueOf(host.cards.get("agenda").get("message")).contains("Kalender wählen");
 
         // Choosing a calendar subscribes to it and asks for the coming week.
         plugin.configure(settings("calendar.familie"));
@@ -105,6 +113,21 @@ public final class UpcomingEventsPluginTest {
         assert "Morgen 09:00 · Zahnarzt".equals(host.readings.get("next_event"));
         assert Double.valueOf(2).equals(host.readings.get("event_count"));
         assert host.status.startsWith("2 Termine in 7 Tagen") && !host.statusError : host.status;
+
+        // The native dashboard card reads the same days as data.agenda.
+        Map<String, Object> card = host.cards.get("agenda");
+        assert "".equals(card.get("message")) && Boolean.FALSE.equals(card.get("error"));
+        List<?> cardDays = (List<?>) card.get("days");
+        assert cardDays.size() == 2;
+        Map<?, ?> firstDay = (Map<?, ?>) cardDays.get(0);
+        assert "Morgen".equals(firstDay.get("label")) && "2026-12-09".equals(firstDay.get("date"));
+        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) firstDay.get("rows")).get(0);
+        assert "09:00 – 09:45".equals(firstRow.get("time")) && "Zahnarzt".equals(firstRow.get("summary"))
+            && "".equals(firstRow.get("location")) && Boolean.FALSE.equals(firstRow.get("ongoing"));
+        // Nothing new, nothing published again.
+        int published = host.cardPublishes;
+        plugin.tick();
+        assert host.cardPublishes == published;
 
         // The entity's name becomes the title, and a change of its next event asks again after the short gap.
         Map<String, Object> state = new HashMap<>();
