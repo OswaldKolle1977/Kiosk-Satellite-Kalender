@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package upcomingevents;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.concurrent.Executors;
@@ -15,16 +19,18 @@ import me.jxl.kiosk.plugins.OverlaySpec;
 import me.jxl.kiosk.plugins.PluginHost;
 
 /**
- * Shows the events of a chosen Home Assistant calendar for the coming days as a card on Kiosk Satellite's native
- * dashboards and, on demand, in a native overlay. The events come from calendar.get_events through KS's own Home
- * Assistant connection, refresh on a schedule and whenever the calendar entity changes, and the next one is published
- * as a reading.
+ * Shows the events of any number of Home Assistant calendars for the coming days, merged into one list sorted by time,
+ * as a card on Kiosk Satellite's native dashboards and, on demand, in a native overlay. The events come from
+ * calendar.get_events through KS's own Home Assistant connection, one calendar after the other, and refresh on a
+ * schedule and whenever one of the calendar entities changes. The next event is published as a reading.
  */
 public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     static final String OVERLAY = "events";
     /** The card data key, read by the card template as {@code data.agenda}. */
     static final String CARD_DATA = "agenda";
-    /** Do not ask Home Assistant again within this time when only the entity nudges a refresh. */
+    /** KS follows at most 16 entities per plugin. */
+    static final int MAX_CALENDARS = 16;
+    /** Do not ask Home Assistant again within this time when only an entity nudges a refresh. */
     static final long MIN_REFRESH_GAP_MS = 20_000L;
 
     private PluginHost host;
@@ -32,7 +38,8 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     private EventsPanel panel;
 
     // Settings.
-    private String calendar = "";
+    private List<String> calendars = Collections.emptyList();
+    private Map<String, String> colors = Collections.emptyMap();
     private int days = 7;
     private int maxEvents = 25;
     private int refreshMinutes = 15;
@@ -40,18 +47,24 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     private int width = 420;
     private int textScale = 100;
     private boolean overPages;
+    private boolean showColors = true;
     private String customTitle = "";
 
-    // State.
-    private boolean visible;
-    private String calendarName = "";
-    private String lastEntityState = "";
-    private List<Agenda.Event> events = Collections.emptyList();
-    private String error = "";
+    // State, per calendar entity.
+    private final Map<String, List<Agenda.Event>> results = new HashMap<>();
+    private final Map<String, String> errors = new LinkedHashMap<>();
+    private final Map<String, String> names = new HashMap<>();
+    private final Map<String, String> fingerprints = new HashMap<>();
+    // State of the current round of requests.
+    private final Deque<String> queue = new ArrayDeque<>();
+    private String roundStart = "";
+    private String roundEnd = "";
     private boolean loading;
     private boolean pending;
     private long lastFetch;
     private long generation;
+    // Output.
+    private boolean visible;
     private String lastDay = "";
     private String lastNext;
     private int lastCount = -1;
@@ -81,7 +94,19 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     }
 
     @Override public synchronized void configure(Map<String, Object> settings) {
-        String nextCalendar = string(settings.get("calendar"));
+        List<String> nextCalendars = new ArrayList<>();
+        Map<String, String> nextColors = new HashMap<>();
+        Object rows = settings.get("calendars");
+        if (rows instanceof List) {
+            for (Object row : (List<?>) rows) {
+                Map<?, ?> fields = Agenda.map(row);
+                String entity = Agenda.text(fields.get("entity")).trim();
+                if (entity.isEmpty() || nextCalendars.contains(entity) || nextCalendars.size() >= MAX_CALENDARS) continue;
+                nextCalendars.add(entity);
+                String color = Agenda.text(fields.get("color"));
+                if (color.matches("#[0-9a-fA-F]{6}")) nextColors.put(entity, color.toUpperCase(Locale.ROOT));
+            }
+        }
         int previousDays = days;
         days = integer(settings.get("days"), 7, 1, 31);
         maxEvents = integer(settings.get("maxEvents"), 25, 1, 100);
@@ -90,24 +115,42 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         width = integer(settings.get("width"), 420, 240, 1200);
         textScale = integer(settings.get("textScale"), 100, 50, 200);
         overPages = Boolean.TRUE.equals(settings.get("overPages"));
+        showColors = !Boolean.FALSE.equals(settings.get("showColors"));
         customTitle = string(settings.get("title")).trim();
-        if (panel != null) panel.setTextScale(textScale);
+        colors = nextColors;
+        if (panel != null) {
+            panel.setTextScale(textScale);
+            panel.setShowColors(showColors);
+        }
 
-        if (!nextCalendar.equals(calendar)) {
-            if (!calendar.isEmpty()) host.unsubscribe("ha.entity." + calendar);
-            calendar = nextCalendar;
-            generation++;
-            events = Collections.emptyList();
-            error = "";
-            calendarName = "";
-            lastEntityState = "";
-            loading = false;
-            pending = false;
-            lastFetch = 0;
-            if (!calendar.isEmpty()) host.subscribe("ha.entity." + calendar);
+        boolean added = false;
+        if (!nextCalendars.equals(calendars)) {
+            for (String entity : calendars) {
+                if (nextCalendars.contains(entity)) continue;
+                host.unsubscribe("ha.entity." + entity);
+                results.remove(entity);
+                errors.remove(entity);
+                names.remove(entity);
+                fingerprints.remove(entity);
+            }
+            for (String entity : nextCalendars) {
+                if (calendars.contains(entity)) continue;
+                added = true;
+                host.subscribe("ha.entity." + entity);
+            }
+            calendars = nextCalendars;
+            // A calendar removed while its turn is still to come is not asked any more.
+            queue.retainAll(nextCalendars);
+            if (added) {
+                // A new calendar needs a new round. Answers of the round under way are dropped.
+                generation++;
+                queue.clear();
+                loading = false;
+                pending = false;
+            }
         }
         // Only a new calendar or a longer window needs Home Assistant again. Everything else just draws.
-        if (lastFetch == 0 || days > previousDays) refresh(true);
+        if (added || lastFetch == 0 || days > previousDays) refresh(true);
         else render();
         publish();
         // Position, width or text size may have changed: show the panel again with the new placement.
@@ -130,7 +173,9 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
             visible = false;
             return;
         }
-        if (!calendar.isEmpty() && event.equals("ks.ha.entity." + calendar)) onCalendarState(payload);
+        if (!event.startsWith("ks.ha.entity.")) return;
+        String entity = event.substring("ks.ha.entity.".length());
+        if (calendars.contains(entity)) onCalendarState(entity, payload);
     }
 
     @Override public synchronized void stop() {
@@ -140,6 +185,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         host = null;
         visible = false;
         generation++;
+        queue.clear();
     }
 
     // ---- Commands and panel buttons --------------------------------------------------------------------------------
@@ -179,36 +225,36 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
 
     // ---- Home Assistant --------------------------------------------------------------------------------------------
 
-    private void onCalendarState(Map<String, Object> payload) {
+    private void onCalendarState(String entity, Map<String, Object> payload) {
         Map<?, ?> attributes = Agenda.map(payload.get("attributes"));
         String name = Agenda.text(attributes.get("friendly_name"));
-        boolean renamed = !name.equals(calendarName);
-        calendarName = name;
+        boolean renamed = !name.equals(names.get(entity));
+        names.put(entity, name);
         String status = Agenda.text(payload.get("status"));
         if ("missing".equals(status)) {
-            error = "Die Entität " + calendar + " gibt es in Home Assistant nicht.";
+            errors.put(entity, "Die Entität " + entity + " gibt es in Home Assistant nicht.");
+            results.remove(entity);
             render();
+            publish();
             return;
         }
-        // The calendar's state flips when an event starts or ends and its attributes follow the next event, so a
+        // A calendar's state flips when an event starts or ends and its attributes follow the next event, so a
         // change means the list may be stale.
         String fingerprint = status + "|" + payload.get("state") + "|" + attributes.get("message") + "|"
             + attributes.get("start_time") + "|" + attributes.get("end_time");
-        boolean changed = !fingerprint.equals(lastEntityState);
-        lastEntityState = fingerprint;
+        boolean changed = !fingerprint.equals(fingerprints.get(entity));
+        fingerprints.put(entity, fingerprint);
         if (changed && "available".equals(status)) refresh(false);
         else if (renamed) render();
     }
 
-    /** Asks Home Assistant for the events. {@code force} skips the short gap that guards against nudges. */
+    /**
+     * Asks Home Assistant for the events of every calendar, one after the other, since KS takes at most eight requests
+     * at a time. {@code force} skips the short gap that guards against nudges.
+     */
     synchronized void refresh(boolean force) {
         if (host == null) return;
-        if (calendar.isEmpty()) {
-            render();
-            return;
-        }
-        if (!calendar.startsWith("calendar.")) {
-            error = calendar + " ist keine Kalender-Entität. Bitte eine calendar.*-Entität wählen.";
+        if (calendars.isEmpty()) {
             render();
             return;
         }
@@ -220,13 +266,31 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         if (!force && now - lastFetch < MIN_REFRESH_GAP_MS) return;
         loading = true;
         lastFetch = now;
-        final long asked = generation;
-        final String entity = calendar;
         TimeZone zone = zone();
+        roundStart = Agenda.iso(now, zone);
+        roundEnd = Agenda.iso(Agenda.startOfDay(now, days, zone), zone);
+        queue.clear();
+        queue.addAll(calendars);
+        render();
+        fetchNext(generation);
+    }
 
+    private synchronized void fetchNext(long asked) {
+        if (host == null || asked != generation) return;
+        String entity = queue.poll();
+        if (entity == null) {
+            finishRound();
+            return;
+        }
+        if (!entity.startsWith("calendar.")) {
+            errors.put(entity, entity + " ist keine Kalender-Entität.");
+            results.remove(entity);
+            fetchNext(asked);
+            return;
+        }
         Map<String, Object> serviceData = new LinkedHashMap<>();
-        serviceData.put("start_date_time", Agenda.iso(now, zone));
-        serviceData.put("end_date_time", Agenda.iso(Agenda.startOfDay(now, days, zone), zone));
+        serviceData.put("start_date_time", roundStart);
+        serviceData.put("end_date_time", roundEnd);
         Map<String, Object> message = new LinkedHashMap<>();
         message.put("type", "call_service");
         message.put("domain", "calendar");
@@ -234,21 +298,27 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         message.put("service_data", serviceData);
         message.put("target", Collections.singletonMap("entity_id", entity));
         message.put("return_response", true);
-        render();
         host.haCall(message, (ok, data, failure) -> onEvents(asked, entity, ok, data, failure));
     }
 
     private synchronized void onEvents(long asked, String entity, boolean ok, Object data, String failure) {
-        if (host == null || asked != generation || !entity.equals(calendar)) return;
-        loading = false;
-        if (ok) {
-            events = Agenda.parse(data, entity, zone());
-            error = "";
-            host.status(statusLine(), false);
-        } else {
-            error = explain(failure);
-            host.status(error, true);
+        if (host == null || asked != generation) return;
+        if (calendars.contains(entity)) {
+            if (ok) {
+                results.put(entity, Agenda.parse(data, entity, zone()));
+                errors.remove(entity);
+            } else {
+                // No stale events beside a note that the calendar is missing.
+                results.remove(entity);
+                errors.put(entity, explain(failure));
+            }
         }
+        fetchNext(asked);
+    }
+
+    private void finishRound() {
+        loading = false;
+        host.status(statusLine(), allFailed());
         render();
         publish();
         if (pending) {
@@ -265,6 +335,24 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         if (text.startsWith("too_large")) return "Zu viele Termine für eine Antwort. Bitte weniger Tage wählen.";
         if (text.startsWith("auth_invalid")) return "Home Assistant hat den Zugang von Kiosk Satellite abgelehnt.";
         return "Termine konnten nicht geladen werden: " + text;
+    }
+
+    /** The events of all chosen calendars that answered, sorted by time. */
+    private List<Agenda.Event> merged() {
+        List<Agenda.Event> all = new ArrayList<>();
+        for (String entity : calendars) {
+            List<Agenda.Event> events = results.get(entity);
+            if (events != null) all.addAll(events);
+        }
+        Collections.sort(all);
+        return all;
+    }
+
+    /** Whether no chosen calendar answered and at least one failed. */
+    private boolean allFailed() {
+        if (errors.isEmpty()) return false;
+        for (String entity : calendars) if (results.containsKey(entity)) return false;
+        return true;
     }
 
     // ---- Clock -----------------------------------------------------------------------------------------------------
@@ -318,6 +406,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
                 item.put("summary", clip(row.summary));
                 item.put("location", clip(row.location));
                 item.put("ongoing", row.ongoing);
+                item.put("color", row.color);
                 rows.add(item);
             }
             Map<String, Object> entry = new LinkedHashMap<>();
@@ -336,15 +425,25 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     }
 
     Snapshot snapshot() {
-        String title = !customTitle.isEmpty() ? customTitle : !calendarName.isEmpty() ? calendarName : "Kommende Termine";
+        String single = calendars.size() == 1 ? names.get(calendars.get(0)) : null;
+        String title = !customTitle.isEmpty() ? customTitle
+            : single != null && !single.isEmpty() ? single : "Kommende Termine";
         String range = days == 1 ? "Heute" : "Nächste " + days + " Tage";
-        if (calendar.isEmpty()) return Snapshot.message(title, range, "Bitte in den Plugin-Einstellungen einen Kalender wählen.", false);
-        if (!error.isEmpty()) return Snapshot.message(title, range, error, true);
-        if (lastFetch == 0 || (loading && events.isEmpty())) return Snapshot.message(title, range, "Termine werden geladen …", false);
+        if (calendars.isEmpty()) return Snapshot.message(title, range, "Bitte in den Plugin-Einstellungen mindestens einen Kalender hinzufügen.", false);
+        if (lastFetch == 0 || (loading && results.isEmpty() && errors.isEmpty()))
+            return Snapshot.message(title, range, "Termine werden geladen …", false);
+        if (allFailed()) {
+            String first = errors.values().iterator().next();
+            String message = calendars.size() == 1 ? first : "Keiner der Kalender konnte geladen werden. " + first;
+            return Snapshot.message(title, range, message, true);
+        }
         long now = now();
         lastDay = Agenda.dayKey(now, zone());
-        List<Agenda.Day> list = Agenda.days(events, now, days, maxEvents, zone());
+        List<Agenda.Day> list = Agenda.days(merged(), now, days, maxEvents, zone(), colors);
         String subtitle = range + " · " + Agenda.clock(lastFetch, zone());
+        int failed = 0;
+        for (String entity : calendars) if (errors.containsKey(entity)) failed++;
+        if (failed > 0) subtitle += " · " + failed + (failed == 1 ? " Kalender fehlt" : " Kalender fehlen");
         if (list.isEmpty()) {
             String empty = days == 1 ? "Heute stehen keine Termine mehr an." : "Keine Termine in den nächsten " + days + " Tagen.";
             return Snapshot.message(title, subtitle, empty, false);
@@ -353,14 +452,20 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     }
 
     private String statusLine() {
-        int count = Agenda.count(Agenda.days(events, now(), days, Integer.MAX_VALUE, zone()));
-        return count + (count == 1 ? " Termin" : " Termine") + " in " + (days == 1 ? "1 Tag" : days + " Tagen") + ", aktualisiert " + Agenda.clock(now(), zone());
+        int count = Agenda.count(Agenda.days(merged(), now(), days, Integer.MAX_VALUE, zone()));
+        String line = count + (count == 1 ? " Termin" : " Termine") + " aus " + calendars.size()
+            + (calendars.size() == 1 ? " Kalender" : " Kalendern") + " in " + (days == 1 ? "1 Tag" : days + " Tagen")
+            + ", aktualisiert " + Agenda.clock(now(), zone());
+        for (Map.Entry<String, String> error : errors.entrySet()) {
+            if (calendars.contains(error.getKey())) line += "\n" + error.getKey() + ": " + error.getValue();
+        }
+        return line;
     }
 
     /** The next event and the number of events as readings, which ESPHome can also hand to Home Assistant. */
     private void publish() {
         if (host == null) return;
-        if (calendar.isEmpty() || lastFetch == 0 || !error.isEmpty()) {
+        if (calendars.isEmpty() || lastFetch == 0 || allFailed()) {
             if (lastNext != null) {
                 host.removeTextSensor("next_event");
                 host.removeSensor("event_count");
@@ -370,6 +475,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
             return;
         }
         long now = now();
+        List<Agenda.Event> events = merged();
         String next = Agenda.next(events, now, days, zone());
         int count = Agenda.count(Agenda.days(events, now, days, Integer.MAX_VALUE, zone()));
         if (!next.equals(lastNext)) {

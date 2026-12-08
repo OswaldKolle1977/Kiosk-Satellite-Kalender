@@ -71,13 +71,30 @@
             "template": {
               "type": "box",
               "radius": 12,
-              "padding": [8, 12],
+              "padding": [
+                8,
+                12
+              ],
               "fill": "=row.ongoing ? alpha(skin.primary, 0.2) : skin.box",
               "child": {
                 "type": "row",
                 "align": "start",
                 "gap": 12,
                 "children": [
+                  {
+                    "type": "box",
+                    "width": 10,
+                    "height": 10,
+                    "radius": 5,
+                    "margin": [
+                      5,
+                      0,
+                      0,
+                      0
+                    ],
+                    "fill": "=row.color",
+                    "visible": "=(config.show_colors ?? true) && (row.color ?? '') != ''"
+                  },
                   {
                     "type": "box",
                     "width": 96,
