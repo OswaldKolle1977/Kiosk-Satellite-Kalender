@@ -24,8 +24,10 @@ import me.jxl.kiosk.plugins.PluginHost;
  * calendar.get_events through KS's own Home Assistant connection, one calendar after the other, and refresh on a
  * schedule and whenever one of the calendar entities changes. The next event is published as a reading.
  */
-public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
+public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, DetailPanel.Listener {
     static final String OVERLAY = "events";
+    /** The popup with one event's details. */
+    static final String DETAILS = "details";
     /** The card data key, read by the card template as {@code data.agenda}. */
     static final String CARD_DATA = "agenda";
     /** KS follows at most 16 entities per plugin. */
@@ -36,6 +38,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     private PluginHost host;
     private ScheduledExecutorService clock;
     private EventsPanel panel;
+    private DetailPanel detailPanel;
 
     // Settings.
     private List<String> calendars = Collections.emptyList();
@@ -82,6 +85,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     @Override public synchronized void start(PluginHost host, Map<String, Object> settings) {
         this.host = host;
         panel = new EventsPanel(this, snapshot());
+        detailPanel = new DetailPanel(this);
         configure(settings);
         clock = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "upcoming-events-clock");
@@ -123,6 +127,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
             panel.setTextScale(textScale);
             panel.setShowColors(showColors);
         }
+        if (detailPanel != null) detailPanel.setTextScale(textScale);
 
         boolean added = false;
         if (!nextCalendars.equals(calendars)) {
@@ -164,6 +169,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
             case "hide": hide(); break;
             case "toggle": if (visible) hide(); else show(); break;
             case "refresh": refresh(true); break;
+            case "details": showDetails(firstArgument(arguments)); break;
             default: throw new IllegalArgumentException("Unknown command: " + command);
         }
     }
@@ -209,11 +215,57 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
 
     @Override public void onRefresh() { refresh(true); }
 
+    @Override public void onSelect(String key) { showDetails(key); }
+
+    @Override public synchronized void onCloseDetails() {
+        if (host != null) host.hideOverlay(DETAILS);
+    }
+
+    /**
+     * Opens the popup for the event with this key, from a tap in the panel or on the dashboard card. Without a key,
+     * or for one that is gone, the next event.
+     */
+    synchronized void showDetails(String key) {
+        if (host == null || host.isHeadless()) return;
+        List<Agenda.Item> items = Agenda.items(merged(), now(), days, Integer.MAX_VALUE, zone(), colors);
+        if (items.isEmpty()) return;
+        Agenda.Item chosen = items.get(0);
+        for (Agenda.Item item : items) {
+            if (item.key.equals(key)) {
+                chosen = item;
+                break;
+            }
+        }
+        String name = names.get(chosen.source);
+        String calendar = name != null && !name.isEmpty() ? name : chosen.source;
+        detailPanel.update(new DetailPanel.Detail(calendar, chosen.color, chosen.summary, chosen.when, chosen.relative,
+            chosen.location, chosen.description, chosen.date));
+        OverlaySpec spec = OverlaySpec.at(OverlaySpec.CENTER).size(Math.max(width, 560), OverlaySpec.WRAP).inset(24)
+            .closeOnBack(true);
+        try {
+            spec.closeOnOutsideTouch(true).enter(OverlaySpec.SCALE).exit(OverlaySpec.FADE);
+            if (overPages) spec.layer(OverlaySpec.LAYER_VIEWS);
+        } catch (LinkageError olderRelease) {
+            // Kiosk Satellite releases without transitions or layers show the popup plainly.
+        }
+        host.showOverlay(DETAILS, spec, detailPanel);
+    }
+
+    private static String firstArgument(Map<String, Object> arguments) {
+        Object args = arguments == null ? null : arguments.get("args");
+        if (args instanceof List && !((List<?>) args).isEmpty()) {
+            String key = String.valueOf(((List<?>) args).get(0));
+            if (key.matches("[0-9a-f]{1,16}")) return key;
+        }
+        return "";
+    }
+
     @Override public void onOpenDay(String date) {
         PluginHost current;
         synchronized (this) {
             current = host;
             if (current == null) return;
+            current.hideOverlay(DETAILS);
             hide();
         }
         Map<String, Object> arguments = new LinkedHashMap<>();
@@ -401,6 +453,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         List<Object> items = new ArrayList<>();
         for (Agenda.Item item : snapshot.items) {
             Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("key", item.key);
             entry.put("day", item.day);
             entry.put("date", item.date);
             entry.put("time", item.time);
