@@ -2,137 +2,137 @@
   "type": "column",
   "fill": true,
   "align": "stretch",
-  "gap": 10,
+  "gap": 8,
   "children": [
     {
       "type": "row",
-      "gap": 10,
+      "gap": 12,
       "visible": "=config.show_header ?? true",
       "children": [
         {
-          "type": "icon",
-          "icon": "mdi:calendar-month",
-          "size": 24,
-          "color": "skin.primary"
+          "type": "text",
+          "flex": 1,
+          "text": "=upper((config.title ?? '') != '' ? config.title : (data.agenda.title ?? 'Kommende Termine'))",
+          "size": 15,
+          "weight": "semibold",
+          "spacing": 2.5
         },
         {
-          "type": "column",
-          "flex": 1,
-          "align": "start",
-          "children": [
-            {
-              "type": "text",
-              "text": "=(config.title ?? '') != '' ? config.title : (data.agenda.title ?? 'Kommende Termine')",
-              "size": "=size.name",
-              "weight": "semibold"
-            },
-            {
-              "type": "text",
-              "text": "=data.agenda.subtitle ?? ''",
-              "size": 12,
-              "color": "skin.muted",
-              "visible": "=(data.agenda.subtitle ?? '') != ''"
-            }
-          ]
+          "type": "text",
+          "text": "=data.agenda.summary ?? ''",
+          "size": 13,
+          "color": "skin.muted",
+          "visible": "=(data.agenda.summary ?? '') != ''"
         }
       ]
     },
     {
       "type": "text",
-      "text": "=data.agenda.message ?? 'Plugin „Kommende Termine“ aktivieren und in seinen Einstellungen einen Kalender wählen.'",
+      "text": "=data.agenda.message ?? 'Plugin „Kommende Termine“ aktivieren und in seinen Einstellungen einen Kalender hinzufügen.'",
       "size": 14,
       "max_lines": 4,
       "color": "=(data.agenda.error ?? false) ? 'red' : skin.muted",
       "visible": "=data.agenda == null || (data.agenda.message ?? '') != ''"
     },
     {
-      "type": "repeat",
-      "items": "=data.agenda.days ?? []",
-      "as": "day",
-      "gap": 12,
+      "type": "column",
+      "align": "stretch",
       "visible": "=data.agenda != null && (data.agenda.message ?? '') == ''",
-      "template": {
-        "type": "column",
-        "align": "stretch",
-        "gap": 5,
-        "children": [
-          {
-            "type": "text",
-            "text": "=day.label",
-            "size": 13,
-            "weight": "semibold",
-            "color": "skin.primary"
-          },
-          {
-            "type": "repeat",
-            "items": "=day.rows",
-            "as": "row",
-            "gap": 5,
-            "template": {
-              "type": "box",
-              "radius": 12,
-              "padding": [
-                8,
-                12
-              ],
-              "fill": "=row.ongoing ? alpha(skin.primary, 0.2) : skin.box",
-              "child": {
-                "type": "row",
-                "align": "start",
-                "gap": 12,
-                "children": [
-                  {
-                    "type": "box",
-                    "width": 10,
-                    "height": 10,
-                    "radius": 5,
-                    "margin": [
-                      5,
-                      0,
-                      0,
-                      0
-                    ],
-                    "fill": "=row.color",
-                    "visible": "=(config.show_colors ?? true) && (row.color ?? '') != ''"
-                  },
-                  {
-                    "type": "box",
-                    "width": 96,
-                    "child": {
-                      "type": "text",
-                      "text": "=row.time",
-                      "size": 13,
-                      "weight": "medium",
-                      "color": "=row.ongoing ? skin.primary : skin.muted"
-                    }
-                  },
-                  {
-                    "type": "column",
-                    "flex": 1,
-                    "align": "start",
-                    "children": [
-                      {
-                        "type": "text",
-                        "text": "=row.summary",
-                        "size": 15,
-                        "weight": "medium",
-                        "max_lines": 2
-                      },
-                      {
-                        "type": "text",
-                        "text": "=row.location",
-                        "size": 12,
-                        "color": "skin.muted",
-                        "visible": "=(config.show_location ?? true) && row.location != ''"
+      "children": [
+        {
+          "type": "box",
+          "height": 1,
+          "fill": "=alpha(skin.text, 0.12)"
+        },
+        {
+          "type": "repeat",
+          "items": "=data.agenda.items ?? []",
+          "template": {
+            "type": "column",
+            "align": "stretch",
+            "children": [
+              {
+                "type": "box",
+                "fill": "=item.next ? alpha(skin.primary, 0.14) : alpha(skin.primary, 0)",
+                "padding": [
+                  10,
+                  12
+                ],
+                "child": {
+                  "type": "row",
+                  "gap": 14,
+                  "children": [
+                    {
+                      "type": "box",
+                      "width": 116,
+                      "child": {
+                        "type": "column",
+                        "align": "start",
+                        "children": [
+                          {
+                            "type": "text",
+                            "text": "=upper(item.day)",
+                            "size": 11,
+                            "spacing": 1.5,
+                            "weight": "medium",
+                            "color": "skin.muted"
+                          },
+                          {
+                            "type": "text",
+                            "text": "=item.time",
+                            "size": "=item.all_day ? 17 : 22"
+                          }
+                        ]
                       }
-                    ]
-                  }
-                ]
+                    },
+                    {
+                      "type": "box",
+                      "width": 10,
+                      "height": 10,
+                      "radius": 5,
+                      "fill": "=(config.show_colors ?? true) && (item.color ?? '') != '' ? item.color : alpha(skin.text, 0)"
+                    },
+                    {
+                      "type": "column",
+                      "flex": 1,
+                      "align": "start",
+                      "children": [
+                        {
+                          "type": "text",
+                          "text": "=upper(item.next_label)",
+                          "size": 11,
+                          "spacing": 1.5,
+                          "weight": "semibold",
+                          "color": "skin.primary",
+                          "visible": "=item.next && (item.next_label ?? '') != ''"
+                        },
+                        {
+                          "type": "text",
+                          "text": "=item.summary",
+                          "size": 18,
+                          "max_lines": 2
+                        },
+                        {
+                          "type": "text",
+                          "text": "=item.detail",
+                          "size": 12,
+                          "color": "skin.muted",
+                          "visible": "=(config.show_location ?? true) && (item.detail ?? '') != ''"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              },
+              {
+                "type": "box",
+                "height": 1,
+                "fill": "=alpha(skin.text, 0.12)"
               }
-            }
+            ]
           }
-        ]
-      }
+        }
+      ]
     }
   ]
 }

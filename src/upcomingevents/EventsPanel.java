@@ -2,6 +2,7 @@
 package upcomingevents;
 
 import android.content.Context;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
@@ -14,7 +15,7 @@ import android.widget.TextView;
 import me.jxl.kiosk.plugins.KsTheme;
 import me.jxl.kiosk.plugins.OverlayFactory;
 
-/** The native overlay: a card with a header and the events of the coming days, grouped by day. */
+/** The native overlay: a card with a header and one row per event of the coming days. */
 final class EventsPanel implements OverlayFactory {
     interface Listener {
         void onClose();
@@ -77,15 +78,15 @@ final class EventsPanel implements OverlayFactory {
         Snapshot data = snapshot;
         panel.removeAllViews();
         panel.setBackground(t.card());
-        int pad = t.px(t.inset());
-        panel.setPadding(pad, t.px(16), pad, t.px(16));
+        panel.setPadding(0, t.px(14), 0, t.px(8));
 
-        panel.addView(header(context, t, data));
+        panel.addView(header(context, t, data), matchWidth());
 
         if (!data.message.isEmpty()) {
             TextView message = text(context, t, data.message, 15, 400, data.error ? "error" : "onSurfaceVariant");
             message.setGravity(Gravity.CENTER);
-            message.setPadding(0, t.px(24), 0, t.px(16));
+            int pad = t.px(t.inset());
+            message.setPadding(pad, t.px(20), pad, t.px(16));
             panel.addView(message, matchWidth());
             return;
         }
@@ -95,44 +96,36 @@ final class EventsPanel implements OverlayFactory {
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         LinearLayout list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
-        boolean first = true;
-        for (final Agenda.Day day : data.days) {
-            TextView label = text(context, t, day.label, 13.5f, 600, "primary");
-            label.setPadding(0, t.px(first ? 8 : 18), 0, t.px(6));
-            label.setOnClickListener(v -> listener.onOpenDay(day.date));
-            list.addView(label, matchWidth());
-            for (Agenda.Row row : day.rows) list.addView(row(context, t, row), matchWidth());
-            first = false;
+        list.addView(divider(context, t), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, t.px(1))));
+        for (Agenda.Item item : data.items) {
+            list.addView(row(context, t, item), matchWidth());
+            list.addView(divider(context, t), new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, Math.max(1, t.px(1))));
         }
         scroll.addView(list, new ScrollView.LayoutParams(ScrollView.LayoutParams.MATCH_PARENT, ScrollView.LayoutParams.WRAP_CONTENT));
         panel.addView(scroll, matchWidth());
     }
 
+    /** The title in spaced capitals, the summary on the right, then refresh and close. */
     private View header(Context context, KsTheme t, Snapshot data) {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(t.px(t.inset()), 0, t.px(8), t.px(8));
 
-        View icon = icon(context, t, "mdi:calendar-month", "primary", null);
-        if (icon != null) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(t.px(28), t.px(28));
-            params.rightMargin = t.px(12);
-            header.addView(icon, params);
-        }
-
-        LinearLayout titles = new LinearLayout(context);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text(context, t, data.title, 18, 600, "onSurface");
+        TextView title = text(context, t, data.title, 15, 600, "onSurface");
+        title.setAllCaps(true);
+        title.setLetterSpacing(0.18f);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
-        titles.addView(title);
-        if (!data.subtitle.isEmpty()) {
-            TextView subtitle = text(context, t, data.subtitle, 12.5f, 400, "onSurfaceVariant");
-            subtitle.setSingleLine(true);
-            subtitle.setEllipsize(TextUtils.TruncateAt.END);
-            titles.addView(subtitle);
+        header.addView(title, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+
+        if (!data.summary.isEmpty()) {
+            TextView summary = text(context, t, data.summary, 13, 400, "onSurfaceVariant");
+            summary.setSingleLine(true);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            params.leftMargin = t.px(12);
+            header.addView(summary, params);
         }
-        header.addView(titles, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
 
         View refresh = icon(context, t, "mdi:refresh", "onSurfaceVariant", "↻");
         refresh.setOnClickListener(v -> listener.onRefresh());
@@ -143,50 +136,80 @@ final class EventsPanel implements OverlayFactory {
         return header;
     }
 
-    private View row(Context context, KsTheme t, Agenda.Row row) {
+    /** One event: day and time on the left, the calendar's dot, then title and details. The next one is tinted. */
+    private View row(Context context, KsTheme t, Agenda.Item item) {
+        LinearLayout outer = new LinearLayout(context);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        if (item.next) {
+            outer.setBackgroundColor(withAlpha(role(t, "primary", "onSurface"), 0.12f));
+            View accent = new View(context);
+            accent.setBackgroundColor(withAlpha(role(t, "primary", "onSurface"), 0.6f));
+            outer.addView(accent, new LinearLayout.LayoutParams(t.px(3), LinearLayout.LayoutParams.MATCH_PARENT));
+        }
         LinearLayout line = new LinearLayout(context);
         line.setOrientation(LinearLayout.HORIZONTAL);
-        line.setPadding(t.px(12), t.px(9), t.px(12), t.px(9));
-        GradientDrawable background = new GradientDrawable();
-        background.setCornerRadius(t.px(t.radiusRow()));
-        background.setColor(role(t, row.ongoing ? "primaryContainer" : "surfaceContainerHighest", "surface"));
-        line.setBackground(background);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        int pad = t.px(t.inset());
+        line.setPadding(item.next ? pad - t.px(3) : pad, t.px(10), pad, t.px(10));
+        line.setOnClickListener(v -> listener.onOpenDay(item.date));
 
-        if (showColors && !row.color.isEmpty()) {
-            // A dot in the calendar's color, level with the first line.
-            View dot = new View(context);
+        LinearLayout when = new LinearLayout(context);
+        when.setOrientation(LinearLayout.VERTICAL);
+        TextView day = text(context, t, item.day, 11.5f, 500, "onSurfaceVariant");
+        day.setAllCaps(true);
+        day.setLetterSpacing(0.12f);
+        day.setSingleLine(true);
+        when.addView(day);
+        TextView time = text(context, t, item.time, item.allDay ? 17 : 22, 400, "onSurface");
+        time.setSingleLine(true);
+        when.addView(time);
+        line.addView(when, new LinearLayout.LayoutParams(t.px(scaled(120)), LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        int size = t.px(scaled(10));
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(size, size);
+        dotParams.rightMargin = t.px(14);
+        View dot = new View(context);
+        if (showColors && !item.color.isEmpty()) {
             GradientDrawable shape = new GradientDrawable();
             shape.setShape(GradientDrawable.OVAL);
-            shape.setColor(Agenda.parseColor(row.color, 0xFF888888));
+            shape.setColor(Agenda.parseColor(item.color, 0xFF888888));
             dot.setBackground(shape);
-            int size = t.px(scaled(10));
-            LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(size, size);
-            dotParams.topMargin = t.px(scaled(5));
-            dotParams.rightMargin = t.px(10);
-            line.addView(dot, dotParams);
         }
-
-        TextView time = text(context, t, row.time, 13.5f, 500, row.ongoing ? "onPrimaryContainer" : "onSurfaceVariant");
-        line.addView(time, new LinearLayout.LayoutParams(t.px(scaled(100)), LinearLayout.LayoutParams.WRAP_CONTENT));
+        line.addView(dot, dotParams);
 
         LinearLayout body = new LinearLayout(context);
         body.setOrientation(LinearLayout.VERTICAL);
-        TextView summary = text(context, t, row.summary, 15.5f, 500, row.ongoing ? "onPrimaryContainer" : "onSurface");
+        if (item.next && !item.nextLabel.isEmpty()) {
+            TextView label = text(context, t, item.nextLabel, 11.5f, 600, "primary");
+            label.setAllCaps(true);
+            label.setLetterSpacing(0.12f);
+            label.setSingleLine(true);
+            body.addView(label);
+        }
+        TextView summary = text(context, t, item.summary, 18, 400, "onSurface");
         summary.setMaxLines(2);
         summary.setEllipsize(TextUtils.TruncateAt.END);
         body.addView(summary);
-        if (!row.location.isEmpty()) {
-            TextView location = text(context, t, row.location, 12.5f, 400, row.ongoing ? "onPrimaryContainer" : "onSurfaceVariant");
-            location.setSingleLine(true);
-            location.setEllipsize(TextUtils.TruncateAt.END);
-            body.addView(location);
+        if (!item.detail.isEmpty()) {
+            TextView detail = text(context, t, item.detail, 12.5f, 400, "onSurfaceVariant");
+            detail.setTypeface(t.typeface(400), Typeface.ITALIC);
+            detail.setSingleLine(true);
+            detail.setEllipsize(TextUtils.TruncateAt.END);
+            body.addView(detail);
         }
         line.addView(body, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        outer.addView(line, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        return outer;
+    }
 
-        LinearLayout.LayoutParams params = matchWidth();
-        params.bottomMargin = t.px(6);
-        line.setLayoutParams(params);
+    private View divider(Context context, KsTheme t) {
+        View line = new View(context);
+        line.setBackgroundColor(role(t, "outlineVariant", "onSurfaceVariant"));
         return line;
+    }
+
+    private static int withAlpha(int color, float alpha) {
+        return (Math.round(alpha * 255) << 24) | (color & 0x00FFFFFF);
     }
 
     // ---- Helpers ---------------------------------------------------------------------------------------------------

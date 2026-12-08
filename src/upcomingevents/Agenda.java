@@ -14,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Turns the responses of Home Assistant's calendar.get_events into days and rows ready to draw. Plain Java without
+ * Turns the responses of Home Assistant's calendar.get_events into a list of items ready to draw. Plain Java without
  * java.time, so it runs on Android 7 and in the JVM tests.
  */
 final class Agenda {
@@ -52,39 +52,42 @@ final class Agenda {
         }
     }
 
-    /** One drawn row. */
-    static final class Row {
+    /** One event as drawn: its day and time on the left, the title and details on the right. */
+    static final class Item {
+        /** "Heute", "Morgen", "Übermorgen" or the weekday and date, such as "Do 24.12.". */
+        final String day;
+        /** The local date as yyyy-MM-dd, for opening the KS calendar on it. */
+        final String date;
+        /** The start time, "ganztägig" or, for an event running since an earlier day, "bis 06:00". */
         final String time;
         final String summary;
-        final String location;
-        final boolean ongoing;
+        /** The location and, for events over several days, when they end. Empty when there is nothing. */
+        final String detail;
         /** The color of the event's calendar as #RRGGBB, or empty. */
         final String color;
+        final boolean allDay;
+        final boolean ongoing;
+        /** The first event in the list. */
+        final boolean next;
+        /** For the first event: "Als Nächstes · in 2 Tagen" or "Läuft gerade". Empty otherwise. */
+        final String nextLabel;
 
-        Row(String time, String summary, String location, boolean ongoing) {
-            this(time, summary, location, ongoing, "");
-        }
-
-        Row(String time, String summary, String location, boolean ongoing, String color) {
+        Item(String day, String date, String time, String summary, String detail, String color, boolean allDay,
+                boolean ongoing, boolean next, String nextLabel) {
+            this.day = day;
+            this.date = date;
             this.time = time;
             this.summary = summary;
-            this.location = location;
-            this.ongoing = ongoing;
+            this.detail = detail;
             this.color = color == null ? "" : color;
+            this.allDay = allDay;
+            this.ongoing = ongoing;
+            this.next = next;
+            this.nextLabel = nextLabel;
         }
     }
 
-    /** One day with its rows. */
-    static final class Day {
-        final String label;
-        final String date;
-        final List<Row> rows = new ArrayList<>();
-
-        Day(String label, String date) {
-            this.label = label;
-            this.date = date;
-        }
-    }
+    private static final String[] WEEKDAYS = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
 
     private static final Pattern DATE = Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})");
     private static final Pattern DATE_TIME = Pattern.compile(
@@ -186,43 +189,32 @@ final class Agenda {
     // ---- Layout --------------------------------------------------------------------------------------------------
 
     /**
-     * Groups the events from {@code now} to the end of {@code days} local days. An event that started earlier and is
-     * still running shows under today. Past events and those beyond the window are left out. At most {@code limit}
-     * rows are kept.
+     * The events from {@code now} to the end of {@code days} local days, one item each, in time order. An event that
+     * started earlier and is still running shows under today. At most {@code limit} items are kept, and the first is
+     * marked as the next one.
      */
-    static List<Day> days(List<Event> events, long now, int days, int limit, TimeZone zone) {
-        return days(events, now, days, limit, zone, null);
-    }
-
-    /** As {@link #days}, with each row in the color its calendar has in {@code colors}. */
-    static List<Day> days(List<Event> events, long now, int days, int limit, TimeZone zone, Map<String, String> colors) {
+    static List<Item> items(List<Event> events, long now, int days, int limit, TimeZone zone, Map<String, String> colors) {
         long today = startOfDay(now, 0, zone);
         long windowEnd = startOfDay(now, days, zone);
-        List<Day> result = new ArrayList<>();
-        Day current = null;
-        int count = 0;
+        List<Item> result = new ArrayList<>();
         for (Event event : events) {
-            if (count >= limit) break;
-            if (event.end <= now) continue;
-            if (event.start >= windowEnd) continue;
+            if (result.size() >= limit) break;
+            if (event.end <= now || event.start >= windowEnd) continue;
             long shown = Math.max(event.start, today);
-            String key = dayKey(shown, zone);
-            if (current == null || !current.date.equals(key)) {
-                current = findOrAdd(result, key, dayLabel(shown, now, zone));
+            long shownDay = startOfDay(shown, 0, zone);
+            boolean ongoing = event.start <= now && event.end > now;
+            boolean first = result.isEmpty();
+            String label = "";
+            if (first) {
+                int inDays = daysBetween(today, shownDay);
+                label = ongoing && !event.allDay ? "Läuft gerade"
+                    : "Als Nächstes · " + (inDays == 0 ? "heute" : inDays == 1 ? "morgen" : "in " + inDays + " Tagen");
             }
-            boolean ongoing = !event.allDay && event.start <= now && event.end > now;
             String color = colors == null ? null : colors.get(event.source);
-            current.rows.add(new Row(timeText(event, shown, zone), event.summary, event.location, ongoing, color));
-            count++;
+            result.add(new Item(dayName(shown, now, zone), dayKey(shown, zone), timeText(event, shownDay, zone),
+                event.summary, detail(event, shownDay, zone), color, event.allDay, ongoing, first, label));
         }
         return result;
-    }
-
-    /** Counts the rows that {@link #days} would draw. */
-    static int count(List<Day> days) {
-        int count = 0;
-        for (Day day : days) count += day.rows.size();
-        return count;
     }
 
     /** A short line for the next event, such as "Morgen 09:00 · Zahnarzt". Empty when there is none. */
@@ -230,7 +222,7 @@ final class Agenda {
         long windowEnd = startOfDay(now, days, zone);
         for (Event event : events) {
             if (event.start < now || event.start >= windowEnd) continue;
-            String when = dayLabel(event.start, now, zone);
+            String when = dayName(event.start, now, zone);
             if (!event.allDay) when += " " + clock(event.start, zone);
             String line = when + " · " + event.summary;
             return line.length() > 512 ? line.substring(0, 512) : line;
@@ -238,39 +230,42 @@ final class Agenda {
         return "";
     }
 
-    private static Day findOrAdd(List<Day> days, String key, String label) {
-        for (Day day : days) if (day.date.equals(key)) return day;
-        Day day = new Day(label, key);
-        // Days stay in date order, since events arrive sorted by start and ongoing ones clamp to today.
-        int index = 0;
-        while (index < days.size() && days.get(index).date.compareTo(key) < 0) index++;
-        days.add(index, day);
-        return day;
+    /** "Heute", "Morgen", "Übermorgen" or the weekday and date, such as "Do 24.12.". */
+    static String dayName(long time, long now, TimeZone zone) {
+        int inDays = daysBetween(startOfDay(now, 0, zone), startOfDay(time, 0, zone));
+        if (inDays == 0) return "Heute";
+        if (inDays == 1) return "Morgen";
+        if (inDays == 2) return "Übermorgen";
+        return shortDate(time, zone);
     }
 
-    static String dayLabel(long time, long now, TimeZone zone) {
-        long today = startOfDay(now, 0, zone);
-        long day = startOfDay(time, 0, zone);
-        if (day == today) return "Heute";
-        if (day == startOfDay(now, 1, zone)) return "Morgen";
-        SimpleDateFormat format = new SimpleDateFormat("EEEE, d. MMMM", GERMAN);
-        format.setTimeZone(zone);
-        return format.format(new Date(time));
-    }
-
+    /** Left column: the start time, "ganztägig", or for an event running since an earlier day, when it ends. */
     static String timeText(Event event, long shownDay, TimeZone zone) {
+        if (event.allDay) return "ganztägig";
+        boolean startsThatDay = startOfDay(event.start, 0, zone) == shownDay;
+        if (startsThatDay) return clock(event.start, zone);
+        boolean endsThatDay = startOfDay(event.end, 0, zone) == shownDay || event.end == startOfDay(shownDay, 1, zone);
+        return endsThatDay ? "bis " + clock(event.end, zone) : "ganztägig";
+    }
+
+    /** Below the title: when an event over several days ends, and its location. */
+    static String detail(Event event, long shownDay, TimeZone zone) {
+        String until = "";
         if (event.allDay) {
             long lastDay = startOfDay(event.end - 1, 0, zone);
-            if (lastDay <= startOfDay(shownDay, 0, zone)) return "Ganztägig";
-            return "bis " + shortDate(lastDay, zone);
+            if (lastDay > shownDay) until = "bis " + shortDate(lastDay, zone);
+        } else {
+            long endDay = startOfDay(event.end, 0, zone);
+            boolean endsLater = endDay > shownDay && event.end != startOfDay(shownDay, 1, zone);
+            if (endsLater) until = "bis " + shortDate(event.end, zone) + " " + clock(event.end, zone);
         }
-        boolean startsToday = startOfDay(event.start, 0, zone) == startOfDay(shownDay, 0, zone);
-        boolean endsSameDay = startOfDay(event.end, 0, zone) == startOfDay(shownDay, 0, zone)
-            || event.end == startOfDay(shownDay, 1, zone);
-        String start = startsToday ? clock(event.start, zone) : "seit " + shortDate(event.start, zone);
-        if (event.end == event.start) return start;
-        if (endsSameDay) return startsToday ? start + " – " + clock(event.end, zone) : "bis " + clock(event.end, zone);
-        return start + " – " + shortDate(event.end, zone) + " " + clock(event.end, zone);
+        if (until.isEmpty()) return event.location;
+        return event.location.isEmpty() ? until : until + " | " + event.location;
+    }
+
+    static int daysBetween(long fromMidnight, long toMidnight) {
+        // Days are 23 or 25 hours long when the clocks change, rounding takes care of that.
+        return (int) Math.round((toMidnight - fromMidnight) / 86_400_000.0);
     }
 
     static String clock(long time, TimeZone zone) {
@@ -279,10 +274,12 @@ final class Agenda {
         return format.format(new Date(time));
     }
 
+    /** The weekday and date, such as "Do 24.12.", the same on every Android version. */
     static String shortDate(long time, TimeZone zone) {
-        SimpleDateFormat format = new SimpleDateFormat("EE d.M.", GERMAN);
-        format.setTimeZone(zone);
-        return format.format(new Date(time));
+        Calendar calendar = Calendar.getInstance(zone, GERMAN);
+        calendar.setTimeInMillis(time);
+        return String.format(Locale.ROOT, "%s %d.%d.", WEEKDAYS[calendar.get(Calendar.DAY_OF_WEEK) - 1],
+            calendar.get(Calendar.DAY_OF_MONTH), calendar.get(Calendar.MONTH) + 1);
     }
 
     // ---- Helpers -------------------------------------------------------------------------------------------------

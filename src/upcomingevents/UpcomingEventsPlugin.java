@@ -109,7 +109,8 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         }
         int previousDays = days;
         days = integer(settings.get("days"), 7, 1, 31);
-        maxEvents = integer(settings.get("maxEvents"), 25, 1, 100);
+        // The card draws at most 50 rows.
+        maxEvents = integer(settings.get("maxEvents"), 25, 1, 50);
         refreshMinutes = integer(settings.get("refreshMinutes"), 15, 1, 240);
         position = string(settings.get("position"));
         width = integer(settings.get("width"), 420, 240, 1200);
@@ -394,28 +395,25 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
     static Map<String, Object> cardData(Snapshot snapshot) {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("title", snapshot.title);
-        data.put("subtitle", snapshot.subtitle);
+        data.put("summary", snapshot.summary);
         data.put("message", snapshot.message);
         data.put("error", snapshot.error);
-        List<Object> days = new ArrayList<>();
-        for (Agenda.Day day : snapshot.days) {
-            List<Object> rows = new ArrayList<>();
-            for (Agenda.Row row : day.rows) {
-                Map<String, Object> item = new LinkedHashMap<>();
-                item.put("time", row.time);
-                item.put("summary", clip(row.summary));
-                item.put("location", clip(row.location));
-                item.put("ongoing", row.ongoing);
-                item.put("color", row.color);
-                rows.add(item);
-            }
+        List<Object> items = new ArrayList<>();
+        for (Agenda.Item item : snapshot.items) {
             Map<String, Object> entry = new LinkedHashMap<>();
-            entry.put("label", day.label);
-            entry.put("date", day.date);
-            entry.put("rows", rows);
-            days.add(entry);
+            entry.put("day", item.day);
+            entry.put("date", item.date);
+            entry.put("time", item.time);
+            entry.put("summary", clip(item.summary));
+            entry.put("detail", clip(item.detail));
+            entry.put("color", item.color);
+            entry.put("all_day", item.allDay);
+            entry.put("ongoing", item.ongoing);
+            entry.put("next", item.next);
+            entry.put("next_label", item.nextLabel);
+            items.add(entry);
         }
-        data.put("days", days);
+        data.put("items", items);
         return data;
     }
 
@@ -428,31 +426,33 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         String single = calendars.size() == 1 ? names.get(calendars.get(0)) : null;
         String title = !customTitle.isEmpty() ? customTitle
             : single != null && !single.isEmpty() ? single : "Kommende Termine";
-        String range = days == 1 ? "Heute" : "Nächste " + days + " Tage";
-        if (calendars.isEmpty()) return Snapshot.message(title, range, "Bitte in den Plugin-Einstellungen mindestens einen Kalender hinzufügen.", false);
+        String range = days == 1 ? "heute" : "in " + days + " Tagen";
+        if (calendars.isEmpty()) return Snapshot.message(title, "", "Bitte in den Plugin-Einstellungen mindestens einen Kalender hinzufügen.", false);
         if (lastFetch == 0 || (loading && results.isEmpty() && errors.isEmpty()))
-            return Snapshot.message(title, range, "Termine werden geladen …", false);
+            return Snapshot.message(title, "", "Termine werden geladen …", false);
         if (allFailed()) {
             String first = errors.values().iterator().next();
             String message = calendars.size() == 1 ? first : "Keiner der Kalender konnte geladen werden. " + first;
-            return Snapshot.message(title, range, message, true);
+            return Snapshot.message(title, "", message, true);
         }
         long now = now();
         lastDay = Agenda.dayKey(now, zone());
-        List<Agenda.Day> list = Agenda.days(merged(), now, days, maxEvents, zone(), colors);
-        String subtitle = range + " · " + Agenda.clock(lastFetch, zone());
+        List<Agenda.Event> events = merged();
+        int total = Agenda.items(events, now, days, Integer.MAX_VALUE, zone(), null).size();
+        List<Agenda.Item> list = Agenda.items(events, now, days, maxEvents, zone(), colors);
+        String summary = total + (total == 1 ? " Termin " : " Termine ") + range;
         int failed = 0;
         for (String entity : calendars) if (errors.containsKey(entity)) failed++;
-        if (failed > 0) subtitle += " · " + failed + (failed == 1 ? " Kalender fehlt" : " Kalender fehlen");
+        if (failed > 0) summary += " · " + failed + (failed == 1 ? " Kalender fehlt" : " Kalender fehlen");
         if (list.isEmpty()) {
             String empty = days == 1 ? "Heute stehen keine Termine mehr an." : "Keine Termine in den nächsten " + days + " Tagen.";
-            return Snapshot.message(title, subtitle, empty, false);
+            return Snapshot.message(title, summary, empty, false);
         }
-        return new Snapshot(title, subtitle, list, "", false);
+        return new Snapshot(title, summary, list, "", false);
     }
 
     private String statusLine() {
-        int count = Agenda.count(Agenda.days(merged(), now(), days, Integer.MAX_VALUE, zone()));
+        int count = Agenda.items(merged(), now(), days, Integer.MAX_VALUE, zone(), null).size();
         String line = count + (count == 1 ? " Termin" : " Termine") + " aus " + calendars.size()
             + (calendars.size() == 1 ? " Kalender" : " Kalendern") + " in " + (days == 1 ? "1 Tag" : days + " Tagen")
             + ", aktualisiert " + Agenda.clock(now(), zone());
@@ -477,7 +477,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener {
         long now = now();
         List<Agenda.Event> events = merged();
         String next = Agenda.next(events, now, days, zone());
-        int count = Agenda.count(Agenda.days(events, now, days, Integer.MAX_VALUE, zone()));
+        int count = Agenda.items(events, now, days, Integer.MAX_VALUE, zone(), null).size();
         if (!next.equals(lastNext)) {
             host.publishTextSensor("next_event", "Nächster Termin", next.isEmpty() ? "Keiner" : next);
             lastNext = next;
