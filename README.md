@@ -66,7 +66,7 @@ Schließen per ✕, Zurück-Taste oder Tippen neben das Panel.
 | --- | --- | --- | --- |
 | Kalender | Kalender | – | Liste der `calendar.*`-Entitäten (bis zu 16), je mit Farbe |
 | Kalender | Farbe je Kalender anzeigen | an | Farbpunkt vor jedem Termin im Panel |
-| Kalender | Zeitraum | 7 Tage | Heute plus die folgenden Tage (1–14) |
+| Kalender | Zeitraum | 7 Tage | Heute plus die folgenden Tage (1–50), oben rechts steht z. B. „4 Termine in 50 Tagen“ |
 | Kalender | Höchstens anzeigen | 25 | Obergrenze an Terminen in Panel und Karte (bis 50) |
 | Kalender | Aktualisieren alle | 15 min | Zusätzlich zu den automatischen Aktualisierungen |
 | Panel | Überschrift | leer | Leer = Name des Kalenders, bei mehreren „Kommende Termine“ |

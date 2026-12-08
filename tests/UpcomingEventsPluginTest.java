@@ -308,6 +308,18 @@ public final class UpcomingEventsPluginTest {
         assert host.overlays.isEmpty();
         assert host.commands.get(0).startsWith("openCalendar") && host.commands.get(0).contains("2026-12-10");
 
+        // Up to 50 days: asked for that window and named in the summary.
+        Map<String, Object> long50 = new LinkedHashMap<>(two);
+        long50.put("days", 50);
+        plugin.configure(long50);
+        assert "2027-01-27T00:00:00+01:00".equals(((Map<?, ?>) host.haCalls.get(host.haCalls.size() - 1).get("service_data")).get("end_date_time"));
+        while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
+        assert plugin.snapshot().summary.equals("4 Termine in 50 Tagen") : plugin.snapshot().summary;
+        long50.put("days", 99);
+        plugin.configure(long50);
+        while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
+        assert plugin.snapshot().summary.endsWith("in 50 Tagen");
+
         // After midnight the next tick starts a new round.
         while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
         calls = host.haCalls.size();
