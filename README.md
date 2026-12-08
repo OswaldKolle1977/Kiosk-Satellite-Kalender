@@ -2,14 +2,15 @@
 
 Zeigt die Termine der nächsten Tage (Standard: 7) aus **beliebig vielen Home-Assistant-Kalendern**, zusammen nach Zeit sortiert, als **eigene Karte auf dem Native Dashboard** von Kiosk Satellite und auf Wunsch als Panel über jedem Dashboard.
 
-- **Dashboard-Karte „Termine“:** passt sich dem Skin des Native Dashboards an, Kopfzeile und Ort lassen sich pro Karte ausblenden
+- **Dashboard-Karte „Termine“:** passt sich dem Skin des Native Dashboards an, Kopfzeile, Ort und Farbpunkte lassen sich pro Karte ausblenden
 - **Mehrere Kalender** über „Kalender hinzufügen“ in den Plugin-Einstellungen, bis zu 16 (jede `calendar.*`-Entität: Google, CalDAV, Local Calendar, Abfallkalender …)
 - **Farbe je Kalender:** ein farbiger Punkt vor jedem Termin zeigt, aus welchem Kalender er stammt (abschaltbar)
 - **Robust:** Ist ein Kalender nicht erreichbar, erscheinen die Termine der anderen trotzdem, mit dem Hinweis „1 Kalender fehlt“
-- **Eine gemeinsame Liste**, nach Tagen gruppiert („Heute“, „Morgen“, „Donnerstag, 10. Dezember“ …) und nach Uhrzeit sortiert, mit Uhrzeit, Titel und Ort
-- Ganztägige und mehrtägige Termine („bis So. 13.12.“), Termine über Mitternacht und **laufende Termine** (hervorgehoben)
+- **Eine gemeinsame Liste**, nach Zeit sortiert, eine Zeile pro Termin: links der Tag („Heute“, „Morgen“, „Übermorgen“, „Do 24.12.“) und groß die Uhrzeit oder „ganztägig“, rechts der Titel mit Ort darunter
+- **Als Nächstes:** Der nächste Termin ist hervorgehoben und trägt „Als Nächstes · in 2 Tagen“ bzw. „Läuft gerade“. Oben rechts steht, wie viele Termine anstehen.
+- Ganztägige und mehrtägige Termine („bis So 13.12.“) und Termine über Mitternacht
 - **Aktualisiert sich selbst**: im eingestellten Intervall, nach Mitternacht, beim Öffnen des Panels und sobald sich eine der Kalender-Entitäten ändert
-- **Tippen auf einen Tag** öffnet den Kalender von Kiosk Satellite an diesem Tag
+- **Tippen auf einen Termin** im Panel öffnet den Kalender von Kiosk Satellite an diesem Tag
 - Stellt **„Nächster Termin“** und **„Kommende Termine“** (Anzahl) als Readings bereit; mit ESPHome landen sie auch als Sensoren in Home Assistant
 - Passt sich dem hellen und dunklen Theme von Kiosk Satellite an
 
@@ -36,7 +37,7 @@ Danach das Plugin aktivieren und in den Einstellungen unter **Kalender** mit **K
 
 1. Native Dashboard bearbeiten und **Karte hinzufügen** wählen.
 2. Unter *Information* die Karte **Termine** wählen. Sie startet 6 Spalten breit und 6 Reihen hoch, größer passen mehr Termine hinein.
-3. In den Karteneinstellungen bei Bedarf *Überschrift*, *Kopfzeile anzeigen*, *Ort anzeigen* und *Farbe je Kalender anzeigen* ändern.
+3. In den Karteneinstellungen bei Bedarf *Überschrift*, *Kopfzeile anzeigen*, *Ort und Zusatz anzeigen* und *Farbe je Kalender anzeigen* ändern.
 
 Die Karte zeigt immer die Kalender aus den Plugin-Einstellungen. *Farbe je Kalender anzeigen* blendet die Farbpunkte auf der Karte aus. Termine, die nicht mehr in die Karte passen, werden unten abgeschnitten. *Höchstens anzeigen* in den Plugin-Einstellungen begrenzt die Anzahl.
 
@@ -66,7 +67,7 @@ Schließen per ✕, Zurück-Taste oder Tippen neben das Panel.
 | Kalender | Kalender | – | Liste der `calendar.*`-Entitäten (bis zu 16), je mit Farbe |
 | Kalender | Farbe je Kalender anzeigen | an | Farbpunkt vor jedem Termin im Panel |
 | Kalender | Zeitraum | 7 Tage | Heute plus die folgenden Tage (1–14) |
-| Kalender | Höchstens anzeigen | 25 | Obergrenze an Terminen im Panel |
+| Kalender | Höchstens anzeigen | 25 | Obergrenze an Terminen in Panel und Karte (bis 50) |
 | Kalender | Aktualisieren alle | 15 min | Zusätzlich zu den automatischen Aktualisierungen |
 | Panel | Überschrift | leer | Leer = Name des Kalenders, bei mehreren „Kommende Termine“ |
 | Panel | Position | Rechts | Rechts, Links oder Mitte |
@@ -81,7 +82,7 @@ Schließen per ✕, Zurück-Taste oder Tippen neben das Panel.
 kiosk-satellite-plugin.json         Manifest: Einstellungen, Aktionen, Readings
 src/upcomingevents/
   UpcomingEventsPlugin.java         Lebenszyklus, Abfrage aller Kalender nacheinander, Aktualisierung, Readings
-  Agenda.java                       Antworten von calendar.get_events lesen, zusammenführen, nach Tagen gruppieren
+  Agenda.java                       Antworten von calendar.get_events lesen, zusammenführen, als Zeilen aufbereiten
   EventsPanel.java                  Das native Overlay (Android-Views im Kiosk-Satellite-Theme)
   Snapshot.java                     Unveränderlicher Inhalt von Karte und Panel
 assets/cards/agenda.json            Vorlage der Dashboard-Karte

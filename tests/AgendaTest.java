@@ -47,46 +47,54 @@ public final class AgendaTest {
 
         List<Agenda.Event> events = Agenda.parse(response("calendar.familie", list), "calendar.familie", BERLIN);
         assert events.size() == 8;
-        List<Agenda.Day> days = Agenda.days(events, now, 7, 50, BERLIN);
-        assert days.size() == 4 : days.size();
+        List<Agenda.Item> items = Agenda.items(events, now, 7, 50, BERLIN, null);
+        assert items.size() == 6 : items.size();
 
-        Agenda.Day today = days.get(0);
-        assert today.label.equals("Heute") && today.date.equals("2026-12-08");
-        assert today.rows.size() == 2 : today.rows.size();
-        assert today.rows.get(0).summary.equals("Urlaub") && today.rows.get(0).time.equals("bis Mi. 9.12.") : today.rows.get(0).time;
-        assert today.rows.get(1).summary.equals("Training") && today.rows.get(1).time.equals("19:00 – 20:30") && today.rows.get(1).ongoing;
+        // Today: the holiday that started a week ago, then training running right now. The first item is the next one.
+        Agenda.Item urlaub = items.get(0);
+        assert urlaub.day.equals("Heute") && urlaub.date.equals("2026-12-08") && urlaub.time.equals("ganztägig");
+        assert urlaub.detail.equals("bis Mi 9.12.") : urlaub.detail;
+        assert urlaub.next && urlaub.nextLabel.equals("Als Nächstes · heute") : urlaub.nextLabel;
+        Agenda.Item training = items.get(1);
+        assert training.summary.equals("Training") && training.time.equals("19:00") && training.ongoing && !training.next;
+        assert training.nextLabel.isEmpty() && training.detail.isEmpty();
 
-        Agenda.Day tomorrow = days.get(1);
-        assert tomorrow.label.equals("Morgen");
-        assert tomorrow.rows.get(0).summary.equals("Müll") && tomorrow.rows.get(0).time.equals("Ganztägig");
-        assert tomorrow.rows.get(1).summary.equals("Zahnarzt") && tomorrow.rows.get(1).time.equals("09:00 – 09:45");
-        assert tomorrow.rows.get(1).location.equals("Praxis Dr. Weiß");
+        // Tomorrow: the bin, then the dentist with its place below the title.
+        assert items.get(2).day.equals("Morgen") && items.get(2).summary.equals("Müll") && items.get(2).allDay;
+        Agenda.Item zahnarzt = items.get(3);
+        assert zahnarzt.day.equals("Morgen") && zahnarzt.time.equals("09:00") && zahnarzt.detail.equals("Praxis Dr. Weiß");
 
-        Agenda.Day thursday = days.get(2);
-        assert thursday.label.equals("Donnerstag, 10. Dezember") : thursday.label;
-        assert thursday.rows.get(0).time.equals("22:00 – Fr. 11.12. 06:00") : thursday.rows.get(0).time;
+        // The day after tomorrow has its own name, later days their weekday and date.
+        Agenda.Item nacht = items.get(4);
+        assert nacht.day.equals("Übermorgen") && nacht.time.equals("22:00") && nacht.detail.equals("bis Fr 11.12. 06:00") : nacht.detail;
+        Agenda.Item markt = items.get(5);
+        assert markt.day.equals("Sa 12.12.") && markt.time.equals("ganztägig") && markt.detail.equals("bis So 13.12.") : markt.day;
 
-        Agenda.Day saturday = days.get(3);
-        assert saturday.label.equals("Samstag, 12. Dezember");
-        assert saturday.rows.get(0).time.equals("bis So. 13.12.") : saturday.rows.get(0).time;
-
-        assert Agenda.count(days) == 6;
         assert Agenda.next(events, now, 7, BERLIN).equals("Morgen · Müll") : Agenda.next(events, now, 7, BERLIN);
-        assert Agenda.count(Agenda.days(events, now, 7, 3, BERLIN)) == 3;
-        assert Agenda.count(Agenda.days(events, now, 1, 50, BERLIN)) == 2;
+        assert Agenda.items(events, now, 7, 3, BERLIN, null).size() == 3;
+        assert Agenda.items(events, now, 1, 50, BERLIN, null).size() == 2;
+
+        // The next event a few days ahead says how many.
+        long monday = Agenda.parseTime("2026-12-07T10:00:00+01:00", BERLIN);
+        List<Agenda.Event> later = Agenda.parse(response("calendar.familie", Collections.singletonList(
+            event("Arzt: Zahnarzt", "2026-12-09T17:00:00+01:00", "2026-12-09T18:00:00+01:00", null))), "calendar.familie", BERLIN);
+        Agenda.Item arzt = Agenda.items(later, monday, 14, 50, BERLIN, null).get(0);
+        assert arzt.day.equals("Übermorgen") && arzt.time.equals("17:00") && arzt.nextLabel.equals("Als Nächstes · in 2 Tagen");
+        assert Agenda.items(later, Agenda.parseTime("2026-12-09T17:30:00+01:00", BERLIN), 14, 50, BERLIN, null).get(0).nextLabel.equals("Läuft gerade");
 
         // An event running past midnight shows under today with its end.
         long late = Agenda.parseTime("2026-12-11T01:00:00+01:00", BERLIN);
-        Agenda.Day night = Agenda.days(events, late, 7, 50, BERLIN).get(0);
-        assert night.label.equals("Heute") && night.rows.get(0).summary.equals("Nachtschicht");
-        assert night.rows.get(0).time.equals("bis 06:00") && night.rows.get(0).ongoing : night.rows.get(0).time;
+        Agenda.Item night = Agenda.items(events, late, 7, 50, BERLIN, null).get(0);
+        assert night.day.equals("Heute") && night.summary.equals("Nachtschicht");
+        assert night.time.equals("bis 06:00") && night.ongoing && night.nextLabel.equals("Läuft gerade") : night.time;
 
-        // Events carry their calendar, and rows take that calendar's color.
+        // Events carry their calendar, and items take that calendar's color.
         assert events.get(0).source.equals("calendar.familie");
         Map<String, String> colors = Collections.singletonMap("calendar.familie", "#E53935");
-        assert Agenda.days(events, now, 7, 50, BERLIN, colors).get(0).rows.get(0).color.equals("#E53935");
-        assert Agenda.days(events, now, 7, 50, BERLIN).get(0).rows.get(0).color.isEmpty();
+        assert Agenda.items(events, now, 7, 50, BERLIN, colors).get(0).color.equals("#E53935");
+        assert Agenda.items(events, now, 7, 50, BERLIN, null).get(0).color.isEmpty();
         assert Agenda.parseColor("#E53935", 0) == 0xFFE53935 && Agenda.parseColor("rot", 7) == 7;
+        assert Agenda.shortDate(Agenda.parseTime("2026-12-24", BERLIN), BERLIN).equals("Do 24.12.");
 
         // A response that names no calendar, or none at all, gives what it can.
         assert Agenda.parse(Collections.singletonMap("response", Collections.singletonMap("calendar.other", Collections.singletonMap("events", list))), "calendar.familie", BERLIN).size() == 8;
@@ -96,7 +104,7 @@ public final class AgendaTest {
         broken.add(event("Kaputt", "morgen", "", null));
         List<Agenda.Event> partial = Agenda.parse(response("calendar.familie", broken), "calendar.familie", BERLIN);
         assert partial.size() == 1 && partial.get(0).summary.equals("(Ohne Titel)");
-        assert Agenda.days(partial, now, 7, 50, BERLIN).get(0).rows.get(0).time.equals("10:00");
+        assert Agenda.items(partial, now, 7, 50, BERLIN, null).get(0).time.equals("10:00");
         System.out.println("AgendaTest passed");
     }
 }

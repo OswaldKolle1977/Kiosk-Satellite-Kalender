@@ -133,15 +133,21 @@ public final class UpcomingEventsPluginTest {
         assert plugin.snapshot().message.contains("geladen");
         host.answerLast(familie());
         Snapshot shown = plugin.snapshot();
-        assert shown.message.isEmpty() && shown.days.size() == 2;
-        assert shown.title.equals("Kommende Termine") && shown.subtitle.equals("Nächste 7 Tage · 19:31") : shown.subtitle;
+        assert shown.message.isEmpty() && shown.items.size() == 2;
+        assert shown.title.equals("Kommende Termine") && shown.summary.equals("2 Termine in 7 Tagen") : shown.summary;
         assert "Morgen 09:00 · Zahnarzt".equals(host.readings.get("next_event"));
         assert Double.valueOf(2).equals(host.readings.get("event_count"));
         assert host.status.startsWith("2 Termine aus 1 Kalender in 7 Tagen") && !host.statusError : host.status;
 
-        // The card reads the same days as data.agenda, each row in its calendar's color.
-        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) ((Map<?, ?>) ((List<?>) host.cards.get("agenda").get("days")).get(0)).get("rows")).get(0);
-        assert "09:00 – 09:45".equals(firstRow.get("time")) && "Zahnarzt".equals(firstRow.get("summary")) && "#E53935".equals(firstRow.get("color"));
+        // The card reads the same items as data.agenda, each in its calendar's color, the first marked as next.
+        Map<String, Object> card = host.cards.get("agenda");
+        assert "2 Termine in 7 Tagen".equals(card.get("summary"));
+        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) card.get("items")).get(0);
+        assert "Morgen".equals(firstRow.get("day")) && "2026-12-09".equals(firstRow.get("date")) && "09:00".equals(firstRow.get("time"));
+        assert "Zahnarzt".equals(firstRow.get("summary")) && "".equals(firstRow.get("detail")) && "#E53935".equals(firstRow.get("color"));
+        assert Boolean.TRUE.equals(firstRow.get("next")) && "Als Nächstes · morgen".equals(firstRow.get("next_label"));
+        Map<?, ?> secondRow = (Map<?, ?>) ((List<?>) card.get("items")).get(1);
+        assert Boolean.FALSE.equals(secondRow.get("next")) && "ganztägig".equals(secondRow.get("time")) && Boolean.TRUE.equals(secondRow.get("all_day"));
         int published = host.cardPublishes;
         plugin.tick();
         assert host.cardPublishes == published : "nothing new, nothing published";
@@ -172,13 +178,12 @@ public final class UpcomingEventsPluginTest {
         // One list, sorted by time, the title general again.
         shown = plugin.snapshot();
         assert shown.title.equals("Kommende Termine");
-        assert shown.days.size() == 2;
-        Agenda.Day tomorrow = shown.days.get(0);
-        assert tomorrow.label.equals("Morgen");
-        assert tomorrow.rows.get(0).summary.equals("Team-Meeting") && tomorrow.rows.get(0).color.equals("#43A047");
-        assert tomorrow.rows.get(1).summary.equals("Zahnarzt") && tomorrow.rows.get(1).color.equals("#E53935");
-        Agenda.Day thursday = shown.days.get(1);
-        assert thursday.rows.get(0).summary.equals("Müll") && thursday.rows.get(1).summary.equals("Kundentermin");
+        assert shown.items.size() == 4 && shown.summary.equals("4 Termine in 7 Tagen");
+        assert shown.items.get(0).summary.equals("Team-Meeting") && shown.items.get(0).color.equals("#43A047") && shown.items.get(0).next;
+        assert shown.items.get(0).detail.equals("Büro");
+        assert shown.items.get(1).summary.equals("Zahnarzt") && shown.items.get(1).color.equals("#E53935") && !shown.items.get(1).next;
+        assert shown.items.get(2).summary.equals("Müll") && shown.items.get(2).day.equals("Übermorgen");
+        assert shown.items.get(3).summary.equals("Kundentermin") && shown.items.get(3).time.equals("14:00");
         assert "Morgen 08:30 · Team-Meeting".equals(host.readings.get("next_event"));
         assert Double.valueOf(4).equals(host.readings.get("event_count"));
         assert host.status.startsWith("4 Termine aus 2 Kalendern") : host.status;
@@ -187,7 +192,7 @@ public final class UpcomingEventsPluginTest {
         calls = host.haCalls.size();
         plugin.configure(settings(row("calendar.familie", "#FDD835"), row("calendar.arbeit", "#43A047")));
         assert host.haCalls.size() == calls;
-        assert plugin.snapshot().days.get(0).rows.get(1).color.equals("#FDD835");
+        assert plugin.snapshot().items.get(1).color.equals("#FDD835");
 
         // One calendar failing keeps the other's events and says so.
         plugin.time += UpcomingEventsPlugin.MIN_REFRESH_GAP_MS + 1;
@@ -195,8 +200,8 @@ public final class UpcomingEventsPluginTest {
         host.answerLast(familie());
         host.failLast("unreachable: Home Assistant did not answer");
         shown = plugin.snapshot();
-        assert !shown.error && shown.subtitle.endsWith("1 Kalender fehlt") : shown.subtitle;
-        assert shown.days.get(0).rows.size() == 1 && shown.days.get(0).rows.get(0).summary.equals("Zahnarzt");
+        assert !shown.error && shown.summary.equals("2 Termine in 7 Tagen · 1 Kalender fehlt") : shown.summary;
+        assert shown.items.size() == 2 && shown.items.get(0).summary.equals("Zahnarzt");
         assert host.status.contains("calendar.arbeit: Home Assistant ist gerade nicht erreichbar.") && !host.statusError;
 
         // Both failing is an error.
@@ -208,7 +213,7 @@ public final class UpcomingEventsPluginTest {
         plugin.execute("refresh", Collections.emptyMap());
         host.answerLast(familie());
         host.answerLast(arbeit());
-        assert !plugin.snapshot().error && !plugin.snapshot().subtitle.contains("fehlt");
+        assert !plugin.snapshot().error && !plugin.snapshot().summary.contains("fehlt");
 
         // A refresh asked while a round is under way runs once it ends.
         calls = host.haCalls.size();
@@ -227,7 +232,7 @@ public final class UpcomingEventsPluginTest {
         plugin.configure(settings(row("calendar.arbeit", "#43A047")));
         assert !host.subscriptions.contains("ha.entity.calendar.familie") && host.subscriptions.contains("ha.entity.calendar.arbeit");
         assert host.haCalls.size() == calls;
-        for (Agenda.Day day : plugin.snapshot().days) for (Agenda.Row r : day.rows) assert !r.summary.equals("Zahnarzt");
+        for (Agenda.Item item : plugin.snapshot().items) assert !item.summary.equals("Zahnarzt");
         plugin.configure(two);
         host.answerLast(familie());
         host.answerLast(arbeit());
@@ -236,7 +241,7 @@ public final class UpcomingEventsPluginTest {
         plugin.configure(settings(row("calendar.familie", "#E53935"), row("sensor.temperatur", "#000000")));
         assert "calendar.familie".equals(host.lastEntity());
         host.answerLast(familie());
-        assert plugin.snapshot().subtitle.endsWith("1 Kalender fehlt");
+        assert plugin.snapshot().summary.endsWith("1 Kalender fehlt");
         assert host.status.contains("sensor.temperatur ist keine Kalender-Entität");
 
         // Duplicates count once, more than 16 are cut.
