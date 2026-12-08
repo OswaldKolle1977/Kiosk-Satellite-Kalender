@@ -1,0 +1,12 @@
+dist/
+__pycache__/
+*.pyc
+
+# Fetched by tools/fetch_sdk.py
+sdk/
+LICENSES/
+tools/android_sdk.py
+tools/build.py
+tools/check-sdk.py
+tools/plugin_assets.py
+tools/plugin_manifest.py
