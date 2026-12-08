@@ -1,0 +1,81 @@
+# Kommende Termine – Plugin für Kiosk Satellite
+
+Zeigt die Termine der nächsten Tage (Standard: 7) aus einem frei wählbaren Home-Assistant-Kalender in einem Panel über dem Dashboard.
+
+- **Kalender wählbar** über die Entitätsauswahl von Kiosk Satellite (jede `calendar.*`-Entität: Google, CalDAV, Local Calendar, Abfallkalender …)
+- **Nach Tagen gruppiert**: „Heute“, „Morgen“, „Donnerstag, 10. Dezember“ …, mit Uhrzeit, Titel und Ort
+- Ganztägige und mehrtägige Termine („bis So. 13.12.“), Termine über Mitternacht und **laufende Termine** (hervorgehoben)
+- **Aktualisiert sich selbst**: im eingestellten Intervall, nach Mitternacht, beim Öffnen des Panels und sobald sich die Kalender-Entität ändert
+- **Tippen auf einen Tag** öffnet den Kalender von Kiosk Satellite an diesem Tag
+- Stellt **„Nächster Termin“** und **„Kommende Termine“** (Anzahl) als Readings bereit; mit ESPHome landen sie auch als Sensoren in Home Assistant
+- Passt sich dem hellen und dunklen Theme von Kiosk Satellite an
+
+Die Termine kommen über die Aktion `calendar.get_events` und die bestehende Home-Assistant-Verbindung von Kiosk Satellite. Das Plugin bekommt kein Token zu sehen.
+
+## Voraussetzungen
+
+- Kiosk Satellite **2026.11.14** oder neuer
+- In Kiosk Satellite eingerichtete Home-Assistant-Verbindung
+- Eine Kalender-Entität in Home Assistant
+
+## Installieren
+
+Jeder Push auf `main` baut das Plugin mit GitHub Actions. Gibt es für die Version im Manifest noch kein Release, veröffentlicht der Workflow es selbst (z. B. `v1.0.0`) und hängt die installierbare ZIP-Datei an.
+
+- **Aus dem Repository:** Im Plugin Manager von Kiosk Satellite dieses Repository angeben. So bekommst du auch Updates.
+- **Als ZIP:** Unter *Releases* die Datei `upcoming-events-<version>.zip` herunterladen und über **Plugin Manager → Developer Tools → Install from ZIP** installieren. Achtung: Die automatisch angebotene „Source code (zip)“ ist **nicht** das Plugin.
+
+Danach das Plugin aktivieren und in den Einstellungen unter **Kalender** die Entität wählen.
+
+Für eine neue Version `version` in `kiosk-satellite-plugin.json` erhöhen und pushen.
+
+Lokal bauen: `python3 tools/fetch_sdk.py` holt SDK und Build-Werkzeuge, danach `python3 tools/test.py` und `python3 tools/build.py` (braucht JDK 17+ und ein Android SDK mit `ANDROID_HOME`).
+
+## Öffnen
+
+Das Panel hat vier Aktionen: **Termine ein- oder ausblenden**, **Termine anzeigen**, **Termine ausblenden** und **Termine neu laden**.
+
+- **Geste:** Gestures → *Run a plugin action* → Kommende Termine → *Termine ein- oder ausblenden*
+- **Drawer:** auf der Plugin-Seite die Aktion für den Drawer freigeben
+- **Home Assistant:** auf der Plugin-Seite die Aktion als ESPHome-Button freigeben, dann z. B. per Automation öffnen
+- **Dashboard-Button:** als Kiosk-Link (siehe *Dashboard Links* in der Kiosk-Satellite-Doku), die Plugin-Seite zeigt ihn auch zum Kopieren an:
+
+  ```text
+  ks://plugin/upcoming-events/toggle
+  ```
+
+Schließen per ✕, Zurück-Taste oder Tippen neben das Panel.
+
+## Einstellungen
+
+| Gruppe | Einstellung | Standard | Bedeutung |
+| --- | --- | --- | --- |
+| Kalender | Kalender | – | Die `calendar.*`-Entität |
+| Kalender | Zeitraum | 7 Tage | Heute plus die folgenden Tage (1–14) |
+| Kalender | Höchstens anzeigen | 25 | Obergrenze an Terminen im Panel |
+| Kalender | Aktualisieren alle | 15 min | Zusätzlich zu den automatischen Aktualisierungen |
+| Panel | Überschrift | leer | Leer = Name des Kalenders |
+| Panel | Position | Rechts | Rechts, Links oder Mitte |
+| Panel | Breite | 420 dp | 280–800 dp |
+| Panel | Textgröße | 100 % | 70–160 % |
+| Panel | Auch über KS-Seiten anzeigen | aus | Panel bleibt über Kalender, Kameraansicht usw. |
+| Panel | Beim Start anzeigen | aus | Panel öffnet sich beim Start des Plugins |
+
+## Aufbau
+
+```text
+kiosk-satellite-plugin.json         Manifest: Einstellungen, Aktionen, Readings
+src/upcomingevents/
+  UpcomingEventsPlugin.java         Lebenszyklus, Home-Assistant-Abfrage, Aktualisierung, Readings
+  Agenda.java                       Antwort von calendar.get_events lesen, nach Tagen gruppieren, deutsch formatieren
+  EventsPanel.java                  Das native Overlay (Android-Views im Kiosk-Satellite-Theme)
+  Snapshot.java                     Unveränderlicher Inhalt des Panels
+tests/                              Tests ohne Gerät (python3 tools/test.py)
+tools/fetch_sdk.py                  Holt SDK und Build-Werkzeuge (festgelegter Stand)
+tools/test.py                       Führt die Tests aus
+.github/workflows/build.yml         Baut das Plugin und veröffentlicht das Release
+```
+
+## Lizenz
+
+Apache-2.0 (siehe `LICENSE`). SDK und Build-Werkzeuge holt `tools/fetch_sdk.py` beim Bauen aus [jxlarrea/kiosk-satellite-plugins](https://github.com/jxlarrea/kiosk-satellite-plugins) (ebenfalls Apache-2.0).

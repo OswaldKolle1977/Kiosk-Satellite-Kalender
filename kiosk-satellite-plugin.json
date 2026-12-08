@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "id": "upcoming-events",
+  "name": "Kommende Termine",
+  "version": "1.0.0",
+  "apiVersion": 1,
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.11.14",
+  "entryClass": "upcomingevents.UpcomingEventsPlugin",
+  "description": "Zeigt die Termine der nächsten Tage aus einem wählbaren Home-Assistant-Kalender in einem Panel über dem Dashboard. Aktualisiert sich regelmäßig und sobald sich der Kalender ändert. Öffnen per Geste, Drawer, Dashboard-Link oder Home-Assistant-Button.",
+  "author": "Kiosk Satellite community",
+  "license": "Apache-2.0",
+  "capabilities": [
+    "overlay",
+    "entities",
+    "host.read",
+    "host.control",
+    "ha"
+  ],
+  "settings": [
+    {
+      "key": "calendar",
+      "type": "entity",
+      "title": "Kalender",
+      "default": "",
+      "includeHidden": true,
+      "group": "Kalender",
+      "description": "Die calendar.*-Entität, deren Termine angezeigt werden."
+    },
+    {
+      "key": "days",
+      "type": "number",
+      "title": "Zeitraum",
+      "default": 7,
+      "min": 1,
+      "max": 14,
+      "step": 1,
+      "unit": "Tage",
+      "group": "Kalender",
+      "description": "Heute und die folgenden Tage. 7 zeigt heute bis einschließlich in sechs Tagen."
+    },
+    {
+      "key": "maxEvents",
+      "type": "number",
+      "title": "Höchstens anzeigen",
+      "default": 25,
+      "min": 5,
+      "max": 60,
+      "step": 5,
+      "unit": "Termine",
+      "group": "Kalender",
+      "description": "Weitere Termine werden ausgelassen."
+    },
+    {
+      "key": "refreshMinutes",
+      "type": "number",
+      "title": "Aktualisieren alle",
+      "default": 15,
+      "min": 5,
+      "max": 120,
+      "step": 5,
+      "unit": "min",
+      "group": "Kalender",
+      "description": "Zusätzlich lädt das Plugin neu, sobald sich die Kalender-Entität ändert und wenn das Panel geöffnet wird."
+    },
+    {
+      "key": "title",
+      "type": "string",
+      "title": "Überschrift",
+      "default": "",
+      "group": "Panel",
+      "description": "Leer lassen, um den Namen des Kalenders zu verwenden."
+    },
+    {
+      "key": "position",
+      "type": "select",
+      "title": "Position",
+      "default": "Rechts",
+      "options": [
+        "Rechts",
+        "Links",
+        "Mitte"
+      ],
+      "group": "Panel"
+    },
+    {
+      "key": "width",
+      "type": "number",
+      "title": "Breite",
+      "default": 420,
+      "min": 280,
+      "max": 800,
+      "step": 20,
+      "unit": "dp",
+      "group": "Panel"
+    },
+    {
+      "key": "textScale",
+      "type": "number",
+      "title": "Textgröße",
+      "default": 100,
+      "min": 70,
+      "max": 160,
+      "step": 10,
+      "unit": "%",
+      "group": "Panel"
+    },
+    {
+      "key": "overPages",
+      "type": "boolean",
+      "title": "Auch über KS-Seiten anzeigen",
+      "default": false,
+      "group": "Panel",
+      "description": "Das Panel bleibt sichtbar, wenn Kalender, Kameraansicht oder andere Kiosk-Satellite-Seiten geöffnet sind."
+    },
+    {
+      "key": "showOnStart",
+      "type": "boolean",
+      "title": "Beim Start anzeigen",
+      "default": false,
+      "group": "Panel",
+      "description": "Öffnet das Panel, sobald das Plugin startet."
+    }
+  ],
+  "commands": [
+    {
+      "id": "toggle",
+      "title": "Termine ein- oder ausblenden"
+    },
+    {
+      "id": "show",
+      "title": "Termine anzeigen"
+    },
+    {
+      "id": "hide",
+      "title": "Termine ausblenden"
+    },
+    {
+      "id": "refresh",
+      "title": "Termine neu laden"
+    }
+  ],
+  "triggers": [],
+  "groups": [
+    {
+      "title": "Kalender",
+      "readingsTitle": "Termine",
+      "readings": [
+        "text_sensor.next_event",
+        "sensor.event_count"
+      ]
+    },
+    {
+      "title": "Panel"
+    }
+  ]
+}
