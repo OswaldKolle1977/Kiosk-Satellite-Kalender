@@ -1,0 +1,121 @@
+{
+  "type": "column",
+  "fill": true,
+  "align": "stretch",
+  "gap": 10,
+  "children": [
+    {
+      "type": "row",
+      "gap": 10,
+      "visible": "=config.show_header ?? true",
+      "children": [
+        {
+          "type": "icon",
+          "icon": "mdi:calendar-month",
+          "size": 24,
+          "color": "skin.primary"
+        },
+        {
+          "type": "column",
+          "flex": 1,
+          "align": "start",
+          "children": [
+            {
+              "type": "text",
+              "text": "=(config.title ?? '') != '' ? config.title : (data.agenda.title ?? 'Kommende Termine')",
+              "size": "=size.name",
+              "weight": "semibold"
+            },
+            {
+              "type": "text",
+              "text": "=data.agenda.subtitle ?? ''",
+              "size": 12,
+              "color": "skin.muted",
+              "visible": "=(data.agenda.subtitle ?? '') != ''"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "text",
+      "text": "=data.agenda.message ?? 'Plugin „Kommende Termine“ aktivieren und in seinen Einstellungen einen Kalender wählen.'",
+      "size": 14,
+      "max_lines": 4,
+      "color": "=(data.agenda.error ?? false) ? 'red' : skin.muted",
+      "visible": "=data.agenda == null || (data.agenda.message ?? '') != ''"
+    },
+    {
+      "type": "repeat",
+      "items": "=data.agenda.days ?? []",
+      "as": "day",
+      "gap": 12,
+      "visible": "=data.agenda != null && (data.agenda.message ?? '') == ''",
+      "template": {
+        "type": "column",
+        "align": "stretch",
+        "gap": 5,
+        "children": [
+          {
+            "type": "text",
+            "text": "=day.label",
+            "size": 13,
+            "weight": "semibold",
+            "color": "skin.primary"
+          },
+          {
+            "type": "repeat",
+            "items": "=day.rows",
+            "as": "row",
+            "gap": 5,
+            "template": {
+              "type": "box",
+              "radius": 12,
+              "padding": [8, 12],
+              "fill": "=row.ongoing ? alpha(skin.primary, 0.2) : skin.box",
+              "child": {
+                "type": "row",
+                "align": "start",
+                "gap": 12,
+                "children": [
+                  {
+                    "type": "box",
+                    "width": 96,
+                    "child": {
+                      "type": "text",
+                      "text": "=row.time",
+                      "size": 13,
+                      "weight": "medium",
+                      "color": "=row.ongoing ? skin.primary : skin.muted"
+                    }
+                  },
+                  {
+                    "type": "column",
+                    "flex": 1,
+                    "align": "start",
+                    "children": [
+                      {
+                        "type": "text",
+                        "text": "=row.summary",
+                        "size": 15,
+                        "weight": "medium",
+                        "max_lines": 2
+                      },
+                      {
+                        "type": "text",
+                        "text": "=row.location",
+                        "size": 12,
+                        "color": "skin.muted",
+                        "visible": "=(config.show_location ?? true) && row.location != ''"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
