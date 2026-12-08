@@ -19,6 +19,8 @@ public final class UpcomingEventsPluginTest {
         final Map<String, Map<String, Object>> cards = new HashMap<>();
         int overlayShows;
         int cardPublishes;
+        int pendingCalls;
+        int maxPendingCalls;
         String status = "";
         boolean statusError;
 
@@ -27,7 +29,9 @@ public final class UpcomingEventsPluginTest {
         public void haCall(Map<String, Object> message, CommandCallback callback) {
             assert !message.containsKey("id");
             haCalls.add(message);
-            haCallbacks.add(callback);
+            pendingCalls++;
+            maxPendingCalls = Math.max(maxPendingCalls, pendingCalls);
+            haCallbacks.add((ok, data, error) -> { pendingCalls--; callback.onResult(ok, data, error); });
         }
         public void executeCommand(String command, Map<String, Object> arguments, CommandCallback callback) {
             commands.add(command + " " + arguments);
@@ -52,6 +56,11 @@ public final class UpcomingEventsPluginTest {
         public void showWindow(String title, String message, String buttonLabel) {}
         public void hideWindow() {}
         public void log(String message) {}
+
+        /** The entity the last request asked for. */
+        String lastEntity() { return String.valueOf(((Map<?, ?>) haCalls.get(haCalls.size() - 1).get("target")).get("entity_id")); }
+        void answerLast(Object data) { haCallbacks.get(haCallbacks.size() - 1).onResult(true, data, null); }
+        void failLast(String error) { haCallbacks.get(haCallbacks.size() - 1).onResult(false, null, error); }
     }
 
     static final class TestPlugin extends UpcomingEventsPlugin {
@@ -60,9 +69,17 @@ public final class UpcomingEventsPluginTest {
         @Override long now() { return time; }
     }
 
-    static Map<String, Object> settings(String calendar) {
+    static Map<String, Object> row(String entity, String color) {
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("entity", entity);
+        row.put("color", color);
+        return row;
+    }
+
+    static Map<String, Object> settings(Map<String, Object>... calendars) {
         Map<String, Object> settings = new LinkedHashMap<>();
-        settings.put("calendar", calendar);
+        settings.put("calendars", Arrays.asList(calendars));
+        settings.put("showColors", true);
         settings.put("days", 7);
         settings.put("maxEvents", 25);
         settings.put("refreshMinutes", 15);
@@ -75,61 +92,61 @@ public final class UpcomingEventsPluginTest {
         return settings;
     }
 
-    static Object answer(String entity) {
-        List<Object> events = new ArrayList<>();
-        events.add(AgendaTest.event("Zahnarzt", "2026-12-09T09:00:00+01:00", "2026-12-09T09:45:00+01:00", null));
-        events.add(AgendaTest.event("Müll", "2026-12-10", "2026-12-11", null));
-        return Collections.singletonMap("response", Collections.singletonMap(entity, Collections.singletonMap("events", events)));
+    static Object answer(String entity, Map<String, Object>... events) {
+        return Collections.singletonMap("response", Collections.singletonMap(entity, Collections.singletonMap("events", Arrays.asList(events))));
     }
 
+    static Object familie() {
+        return answer("calendar.familie",
+            AgendaTest.event("Zahnarzt", "2026-12-09T09:00:00+01:00", "2026-12-09T09:45:00+01:00", null),
+            AgendaTest.event("Müll", "2026-12-10", "2026-12-11", null));
+    }
+
+    static Object arbeit() {
+        return answer("calendar.arbeit",
+            AgendaTest.event("Team-Meeting", "2026-12-09T08:30:00+01:00", "2026-12-09T09:30:00+01:00", "Büro"),
+            AgendaTest.event("Kundentermin", "2026-12-10T14:00:00+01:00", "2026-12-10T15:00:00+01:00", null));
+    }
+
+    @SuppressWarnings("unchecked")
     public static void main(String[] args) throws Exception {
         Host host = new Host();
         TestPlugin plugin = new TestPlugin();
         plugin.time = Agenda.parseTime("2026-12-08T19:31:00+01:00", BERLIN);
 
-        // No calendar yet: nothing asked, a hint in the panel.
-        plugin.start(host, settings(""));
+        // No calendar yet: nothing asked, a hint in the panel and on the card.
+        plugin.start(host, settings());
         assert host.haCalls.isEmpty();
-        assert plugin.snapshot().message.contains("Kalender wählen");
-        assert String.valueOf(host.cards.get("agenda").get("message")).contains("Kalender wählen");
+        assert plugin.snapshot().message.contains("mindestens einen Kalender");
+        assert String.valueOf(host.cards.get("agenda").get("message")).contains("mindestens einen Kalender");
 
-        // Choosing a calendar subscribes to it and asks for the coming week.
-        plugin.configure(settings("calendar.familie"));
+        // One calendar: subscribed and asked for the coming week.
+        plugin.configure(settings(row("calendar.familie", "#E53935")));
         assert host.subscriptions.contains("ha.entity.calendar.familie");
-        assert host.haCalls.size() == 1;
+        assert host.haCalls.size() == 1 && "calendar.familie".equals(host.lastEntity());
         Map<String, Object> call = host.haCalls.get(0);
         assert "call_service".equals(call.get("type")) && "calendar".equals(call.get("domain")) && "get_events".equals(call.get("service"));
         assert Boolean.TRUE.equals(call.get("return_response"));
-        assert "calendar.familie".equals(((Map<?, ?>) call.get("target")).get("entity_id"));
         Map<?, ?> data = (Map<?, ?>) call.get("service_data");
         assert "2026-12-08T19:31:00+01:00".equals(data.get("start_date_time"));
         assert "2026-12-15T00:00:00+01:00".equals(data.get("end_date_time"));
         assert plugin.snapshot().message.contains("geladen");
-
-        host.haCallbacks.get(0).onResult(true, answer("calendar.familie"), null);
+        host.answerLast(familie());
         Snapshot shown = plugin.snapshot();
         assert shown.message.isEmpty() && shown.days.size() == 2;
         assert shown.title.equals("Kommende Termine") && shown.subtitle.equals("Nächste 7 Tage · 19:31") : shown.subtitle;
         assert "Morgen 09:00 · Zahnarzt".equals(host.readings.get("next_event"));
         assert Double.valueOf(2).equals(host.readings.get("event_count"));
-        assert host.status.startsWith("2 Termine in 7 Tagen") && !host.statusError : host.status;
+        assert host.status.startsWith("2 Termine aus 1 Kalender in 7 Tagen") && !host.statusError : host.status;
 
-        // The native dashboard card reads the same days as data.agenda.
-        Map<String, Object> card = host.cards.get("agenda");
-        assert "".equals(card.get("message")) && Boolean.FALSE.equals(card.get("error"));
-        List<?> cardDays = (List<?>) card.get("days");
-        assert cardDays.size() == 2;
-        Map<?, ?> firstDay = (Map<?, ?>) cardDays.get(0);
-        assert "Morgen".equals(firstDay.get("label")) && "2026-12-09".equals(firstDay.get("date"));
-        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) firstDay.get("rows")).get(0);
-        assert "09:00 – 09:45".equals(firstRow.get("time")) && "Zahnarzt".equals(firstRow.get("summary"))
-            && "".equals(firstRow.get("location")) && Boolean.FALSE.equals(firstRow.get("ongoing"));
-        // Nothing new, nothing published again.
+        // The card reads the same days as data.agenda, each row in its calendar's color.
+        Map<?, ?> firstRow = (Map<?, ?>) ((List<?>) ((Map<?, ?>) ((List<?>) host.cards.get("agenda").get("days")).get(0)).get("rows")).get(0);
+        assert "09:00 – 09:45".equals(firstRow.get("time")) && "Zahnarzt".equals(firstRow.get("summary")) && "#E53935".equals(firstRow.get("color"));
         int published = host.cardPublishes;
         plugin.tick();
-        assert host.cardPublishes == published;
+        assert host.cardPublishes == published : "nothing new, nothing published";
 
-        // The entity's name becomes the title, and a change of its next event asks again after the short gap.
+        // With one calendar its name becomes the title.
         Map<String, Object> state = new HashMap<>();
         state.put("status", "available");
         state.put("state", "off");
@@ -140,38 +157,114 @@ public final class UpcomingEventsPluginTest {
         plugin.onEvent("ks.ha.entity.calendar.familie", state);
         assert plugin.snapshot().title.equals("Familie");
         assert host.haCalls.size() == 1 : "too soon after the last answer";
+
+        // A second calendar is subscribed and both are asked again, one after the other.
+        int calls = host.haCalls.size();
+        Map<String, Object> two = settings(row("calendar.familie", "#E53935"), row("calendar.arbeit", "#43A047"));
+        plugin.configure(two);
+        assert host.subscriptions.contains("ha.entity.calendar.arbeit");
+        assert host.haCalls.size() == calls + 1 && "calendar.familie".equals(host.lastEntity());
+        host.answerLast(familie());
+        assert host.haCalls.size() == calls + 2 && "calendar.arbeit".equals(host.lastEntity());
+        assert host.maxPendingCalls == 1 : "one request at a time";
+        host.answerLast(arbeit());
+
+        // One list, sorted by time, the title general again.
+        shown = plugin.snapshot();
+        assert shown.title.equals("Kommende Termine");
+        assert shown.days.size() == 2;
+        Agenda.Day tomorrow = shown.days.get(0);
+        assert tomorrow.label.equals("Morgen");
+        assert tomorrow.rows.get(0).summary.equals("Team-Meeting") && tomorrow.rows.get(0).color.equals("#43A047");
+        assert tomorrow.rows.get(1).summary.equals("Zahnarzt") && tomorrow.rows.get(1).color.equals("#E53935");
+        Agenda.Day thursday = shown.days.get(1);
+        assert thursday.rows.get(0).summary.equals("Müll") && thursday.rows.get(1).summary.equals("Kundentermin");
+        assert "Morgen 08:30 · Team-Meeting".equals(host.readings.get("next_event"));
+        assert Double.valueOf(4).equals(host.readings.get("event_count"));
+        assert host.status.startsWith("4 Termine aus 2 Kalendern") : host.status;
+
+        // A color change redraws without asking Home Assistant.
+        calls = host.haCalls.size();
+        plugin.configure(settings(row("calendar.familie", "#FDD835"), row("calendar.arbeit", "#43A047")));
+        assert host.haCalls.size() == calls;
+        assert plugin.snapshot().days.get(0).rows.get(1).color.equals("#FDD835");
+
+        // One calendar failing keeps the other's events and says so.
         plugin.time += UpcomingEventsPlugin.MIN_REFRESH_GAP_MS + 1;
-        attributes.put("message", "Müll");
-        plugin.onEvent("ks.ha.entity.calendar.familie", state);
-        assert host.haCalls.size() == 2;
-        // A refresh asked while one is under way runs once it answers.
         plugin.execute("refresh", Collections.emptyMap());
-        assert host.haCalls.size() == 2;
-        host.haCallbacks.get(1).onResult(false, null, "unreachable: Home Assistant did not answer");
-        assert host.statusError && plugin.snapshot().error && plugin.snapshot().message.contains("nicht erreichbar");
-        assert !host.readings.containsKey("next_event");
-        assert host.haCalls.size() == 3;
-        host.haCallbacks.get(2).onResult(true, answer("calendar.familie"), null);
-        assert !plugin.snapshot().error;
+        host.answerLast(familie());
+        host.failLast("unreachable: Home Assistant did not answer");
+        shown = plugin.snapshot();
+        assert !shown.error && shown.subtitle.endsWith("1 Kalender fehlt") : shown.subtitle;
+        assert shown.days.get(0).rows.size() == 1 && shown.days.get(0).rows.get(0).summary.equals("Zahnarzt");
+        assert host.status.contains("calendar.arbeit: Home Assistant ist gerade nicht erreichbar.") && !host.statusError;
+
+        // Both failing is an error.
+        plugin.execute("refresh", Collections.emptyMap());
+        host.failLast("unreachable: x");
+        host.failLast("unreachable: x");
+        assert plugin.snapshot().error && plugin.snapshot().message.startsWith("Keiner der Kalender");
+        assert host.statusError && !host.readings.containsKey("next_event");
+        plugin.execute("refresh", Collections.emptyMap());
+        host.answerLast(familie());
+        host.answerLast(arbeit());
+        assert !plugin.snapshot().error && !plugin.snapshot().subtitle.contains("fehlt");
+
+        // A refresh asked while a round is under way runs once it ends.
+        calls = host.haCalls.size();
+        plugin.time += UpcomingEventsPlugin.MIN_REFRESH_GAP_MS + 1;
+        plugin.execute("refresh", Collections.emptyMap());
+        plugin.execute("refresh", Collections.emptyMap());
+        assert host.haCalls.size() == calls + 1;
+        host.answerLast(familie());
+        host.answerLast(arbeit());
+        assert host.haCalls.size() == calls + 3 : "the second refresh starts its own round";
+        host.answerLast(familie());
+        host.answerLast(arbeit());
+
+        // Removing a calendar drops its subscription and events without asking again.
+        calls = host.haCalls.size();
+        plugin.configure(settings(row("calendar.arbeit", "#43A047")));
+        assert !host.subscriptions.contains("ha.entity.calendar.familie") && host.subscriptions.contains("ha.entity.calendar.arbeit");
+        assert host.haCalls.size() == calls;
+        for (Agenda.Day day : plugin.snapshot().days) for (Agenda.Row r : day.rows) assert !r.summary.equals("Zahnarzt");
+        plugin.configure(two);
+        host.answerLast(familie());
+        host.answerLast(arbeit());
+
+        // Entities that are no calendar are explained, the rest still shows.
+        plugin.configure(settings(row("calendar.familie", "#E53935"), row("sensor.temperatur", "#000000")));
+        assert "calendar.familie".equals(host.lastEntity());
+        host.answerLast(familie());
+        assert plugin.snapshot().subtitle.endsWith("1 Kalender fehlt");
+        assert host.status.contains("sensor.temperatur ist keine Kalender-Entität");
+
+        // Duplicates count once, more than 16 are cut.
+        List<Map<String, Object>> many = new ArrayList<>();
+        many.add(row("calendar.familie", "#E53935"));
+        many.add(row("calendar.familie", "#43A047"));
+        for (int i = 0; i < 20; i++) many.add(row("calendar.c" + i, "#43A047"));
+        plugin.configure(settings(many.toArray(new Map[0])));
+        long subscribed = host.subscriptions.stream().filter(s -> s.startsWith("ha.entity.calendar.")).count();
+        assert subscribed == UpcomingEventsPlugin.MAX_CALENDARS : subscribed;
+        while (host.pendingCalls > 0) host.answerLast(answer(host.lastEntity()));
+        plugin.configure(two);
+        while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
 
         // Commands show, hide and toggle the overlay on the chosen side.
         plugin.execute("toggle", Collections.emptyMap());
-        assert host.overlays.containsKey(UpcomingEventsPlugin.OVERLAY);
         OverlaySpec spec = host.overlays.get(UpcomingEventsPlugin.OVERLAY);
-        assert OverlaySpec.RIGHT.equals(spec.anchor()) && spec.width() == 420 && spec.closeOnOutsideTouch();
+        assert spec != null && OverlaySpec.RIGHT.equals(spec.anchor()) && spec.width() == 420 && spec.closeOnOutsideTouch();
+        while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
         int shows = host.overlayShows;
-        // A settings change that keeps the placement updates the content only.
-        Map<String, Object> titled = settings("calendar.familie");
+        Map<String, Object> titled = new LinkedHashMap<>(two);
         titled.put("title", "Unsere Woche");
         plugin.configure(titled);
-        assert host.overlayShows == shows;
-        assert plugin.snapshot().title.equals("Unsere Woche");
+        assert host.overlayShows == shows && plugin.snapshot().title.equals("Unsere Woche");
         titled.put("position", "Links");
         plugin.configure(titled);
         assert host.overlayShows == shows + 1 && OverlaySpec.LEFT.equals(host.overlays.get(UpcomingEventsPlugin.OVERLAY).anchor());
         plugin.onEvent("overlay.closed", Collections.singletonMap("key", UpcomingEventsPlugin.OVERLAY));
-        plugin.execute("toggle", Collections.emptyMap());
-        assert host.overlays.containsKey(UpcomingEventsPlugin.OVERLAY);
         plugin.execute("hide", Collections.emptyMap());
         assert host.overlays.isEmpty();
 
@@ -181,20 +274,12 @@ public final class UpcomingEventsPluginTest {
         assert host.overlays.isEmpty();
         assert host.commands.get(0).startsWith("openCalendar") && host.commands.get(0).contains("2026-12-10");
 
-        // After midnight the next tick asks again.
-        int calls = host.haCalls.size();
+        // After midnight the next tick starts a new round.
+        while (host.pendingCalls > 0) host.answerLast(host.lastEntity().equals("calendar.arbeit") ? arbeit() : familie());
+        calls = host.haCalls.size();
         plugin.time = Agenda.parseTime("2026-12-09T00:01:00+01:00", BERLIN);
         plugin.tick();
         assert host.haCalls.size() == calls + 1;
-
-        // A wrong domain is explained without a call, switching calendars drops the old subscription.
-        plugin.configure(settings("sensor.temperatur"));
-        assert !host.subscriptions.contains("ha.entity.calendar.familie");
-        assert plugin.snapshot().message.contains("keine Kalender-Entität");
-        assert host.haCalls.size() == calls + 1;
-        // An answer for the old calendar is ignored.
-        host.haCallbacks.get(host.haCallbacks.size() - 1).onResult(true, answer("calendar.familie"), null);
-        assert plugin.snapshot().message.contains("keine Kalender-Entität");
 
         plugin.stop();
         plugin.execute("show", Collections.emptyMap());

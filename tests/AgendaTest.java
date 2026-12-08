@@ -81,6 +81,13 @@ public final class AgendaTest {
         assert night.label.equals("Heute") && night.rows.get(0).summary.equals("Nachtschicht");
         assert night.rows.get(0).time.equals("bis 06:00") && night.rows.get(0).ongoing : night.rows.get(0).time;
 
+        // Events carry their calendar, and rows take that calendar's color.
+        assert events.get(0).source.equals("calendar.familie");
+        Map<String, String> colors = Collections.singletonMap("calendar.familie", "#E53935");
+        assert Agenda.days(events, now, 7, 50, BERLIN, colors).get(0).rows.get(0).color.equals("#E53935");
+        assert Agenda.days(events, now, 7, 50, BERLIN).get(0).rows.get(0).color.isEmpty();
+        assert Agenda.parseColor("#E53935", 0) == 0xFFE53935 && Agenda.parseColor("rot", 7) == 7;
+
         // A response that names no calendar, or none at all, gives what it can.
         assert Agenda.parse(Collections.singletonMap("response", Collections.singletonMap("calendar.other", Collections.singletonMap("events", list))), "calendar.familie", BERLIN).size() == 8;
         assert Agenda.parse(null, "calendar.familie", BERLIN).isEmpty();
