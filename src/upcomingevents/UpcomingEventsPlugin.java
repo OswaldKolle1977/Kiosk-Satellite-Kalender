@@ -24,12 +24,15 @@ import me.jxl.kiosk.plugins.PluginHost;
  * calendar.get_events through KS's own Home Assistant connection, one calendar after the other, and refresh on a
  * schedule and whenever one of the calendar entities changes. The next event is published as a reading.
  */
-public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, DetailPanel.Listener {
+public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, DetailPanel.Listener,
+        AgendaRenderer.Source {
     static final String OVERLAY = "events";
     /** The popup with one event's details. */
     static final String DETAILS = "details";
     /** The card data key, read by the card template as {@code data.agenda}. */
     static final String CARD_DATA = "agenda";
+    /** The texture renderer that draws the card's scrolling list. */
+    static final String RENDERER = "agenda";
     /** KS follows at most 16 entities per plugin. */
     static final int MAX_CALENDARS = 16;
     /** Do not ask Home Assistant again within this time when only an entity nudges a refresh. */
@@ -39,6 +42,8 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
     private ScheduledExecutorService clock;
     private EventsPanel panel;
     private DetailPanel detailPanel;
+    /** The rows the dashboard card draws, read by its renderer on the card render thread. */
+    private volatile List<Agenda.Item> cardItems = Collections.emptyList();
 
     // Settings.
     private List<String> calendars = Collections.emptyList();
@@ -86,6 +91,11 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
         this.host = host;
         panel = new EventsPanel(this, snapshot());
         detailPanel = new DetailPanel(this);
+        try {
+            host.publishCardRenderer(RENDERER, (surface, args) -> new AgendaRenderer(this, surface, args));
+        } catch (UnsupportedOperationException | LinkageError olderRelease) {
+            // Kiosk Satellite releases without texture cards: the panel still works.
+        }
         configure(settings);
         clock = Executors.newSingleThreadScheduledExecutor(task -> {
             Thread thread = new Thread(task, "upcoming-events-clock");
@@ -216,6 +226,10 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
     @Override public void onRefresh() { refresh(true); }
 
     @Override public void onSelect(String key) { showDetails(key); }
+
+    @Override public List<Agenda.Item> cardItems() { return cardItems; }
+
+    @Override public void onCardTap(String key) { showDetails(key); }
 
     @Override public synchronized void onCloseDetails() {
         if (host != null) host.hideOverlay(DETAILS);
@@ -428,6 +442,7 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
     private void render() {
         Snapshot snapshot = snapshot();
         if (panel != null) panel.update(snapshot);
+        cardItems = snapshot.items;
         publishCard(snapshot);
     }
 
@@ -467,6 +482,8 @@ public class UpcomingEventsPlugin implements KioskPlugin, EventsPanel.Listener, 
             items.add(entry);
         }
         data.put("items", items);
+        // Changes with the rows, so the card's renderer draws them again.
+        data.put("rev", items.hashCode());
         return data;
     }
 

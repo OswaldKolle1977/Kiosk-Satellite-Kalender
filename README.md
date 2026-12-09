@@ -3,6 +3,7 @@
 Zeigt die Termine der nächsten Tage (Standard: 7) aus **beliebig vielen Home-Assistant-Kalendern**, zusammen nach Zeit sortiert, als **eigene Karte auf dem Native Dashboard** von Kiosk Satellite und auf Wunsch als Panel über jedem Dashboard.
 
 - **Dashboard-Karte „Termine“:** passt sich dem Skin des Native Dashboards an, Kopfzeile, Ort und Farbpunkte lassen sich pro Karte ausblenden
+- **Scrollen in der Karte:** Passen nicht alle Termine in die Karte, lässt sich die Liste mit dem Finger scrollen. Ein schmaler Balken rechts zeigt die Position.
 - **Mehrere Kalender** über „Kalender hinzufügen“ in den Plugin-Einstellungen, bis zu 16 (jede `calendar.*`-Entität: Google, CalDAV, Local Calendar, Abfallkalender …)
 - **Farbe je Kalender:** ein farbiger Punkt vor jedem Termin zeigt, aus welchem Kalender er stammt (abschaltbar)
 - **Robust:** Ist ein Kalender nicht erreichbar, erscheinen die Termine der anderen trotzdem, mit dem Hinweis „1 Kalender fehlt“
@@ -39,7 +40,7 @@ Danach das Plugin aktivieren und in den Einstellungen unter **Kalender** mit **K
 2. Unter *Information* die Karte **Termine** wählen. Sie startet 6 Spalten breit und 6 Reihen hoch, größer passen mehr Termine hinein.
 3. In den Karteneinstellungen bei Bedarf *Überschrift*, *Kopfzeile anzeigen*, *Ort und Zusatz anzeigen* und *Farbe je Kalender anzeigen* ändern.
 
-Die Karte zeigt immer die Kalender aus den Plugin-Einstellungen. *Farbe je Kalender anzeigen* blendet die Farbpunkte auf der Karte aus. Termine, die nicht mehr in die Karte passen, werden unten abgeschnitten. *Höchstens anzeigen* in den Plugin-Einstellungen begrenzt die Anzahl.
+Die Karte zeigt immer die Kalender aus den Plugin-Einstellungen. *Farbe je Kalender anzeigen* blendet die Farbpunkte auf der Karte aus. Termine, die nicht mehr in die Karte passen, erreichst du durch Scrollen. *Höchstens anzeigen* in den Plugin-Einstellungen begrenzt die Anzahl.
 
 Für eine neue Version `version` in `kiosk-satellite-plugin.json` erhöhen und pushen.
 
@@ -86,6 +87,8 @@ src/upcomingevents/
   EventsPanel.java                  Das native Overlay (Android-Views im Kiosk-Satellite-Theme)
   DetailPanel.java                  Das Popup mit den Details eines Termins
   Snapshot.java                     Unveränderlicher Inhalt von Karte und Panel
+  AgendaRenderer.java               Zeichnet die scrollbare Terminliste der Dashboard-Karte
+  Scroller.java                     Scrollen und Tippen in der Karte
 assets/cards/agenda.json            Vorlage der Dashboard-Karte
 tests/                              Tests ohne Gerät (python3 tools/test.py)
 tools/fetch_sdk.py                  Holt SDK und Build-Werkzeuge (festgelegter Stand)
