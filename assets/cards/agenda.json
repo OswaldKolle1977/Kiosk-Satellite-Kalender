@@ -5,33 +5,51 @@
   "gap": 8,
   "children": [
     {
-      "type": "row",
-      "gap": 12,
-      "visible": "=config.show_header ?? true",
-      "children": [
-        {
-          "type": "text",
-          "flex": 1,
-          "text": "=upper((config.title ?? '') != '' ? config.title : (data.agenda.title ?? 'Kommende Termine'))",
-          "size": 15,
-          "weight": "semibold",
-          "spacing": 2.5
-        },
-        {
-          "type": "text",
-          "text": "=data.agenda.summary ?? ''",
-          "size": 13,
-          "color": "skin.muted",
-          "visible": "=(data.agenda.summary ?? '') != ''"
-        }
-      ]
+      "type": "box",
+      "padding": [
+        4,
+        12,
+        2,
+        12
+      ],
+      "child": {
+        "type": "row",
+        "gap": 12,
+        "children": [
+          {
+            "type": "text",
+            "flex": 1,
+            "text": "=upper((config.title ?? '') != '' ? config.title : (data.agenda.title ?? 'Kommende Termine'))",
+            "size": 15,
+            "weight": "semibold",
+            "spacing": 2.5
+          },
+          {
+            "type": "text",
+            "text": "=data.agenda.summary ?? ''",
+            "size": 13,
+            "color": "skin.muted",
+            "visible": "=(data.agenda.summary ?? '') != ''"
+          }
+        ]
+      },
+      "visible": "=config.show_header ?? true"
     },
     {
-      "type": "text",
-      "text": "=data.agenda.message ?? 'Plugin „Kommende Termine“ aktivieren und in seinen Einstellungen einen Kalender hinzufügen.'",
-      "size": 14,
-      "max_lines": 4,
-      "color": "=(data.agenda.error ?? false) ? 'red' : skin.muted",
+      "type": "box",
+      "padding": [
+        0,
+        12,
+        0,
+        12
+      ],
+      "child": {
+        "type": "text",
+        "text": "=data.agenda.message ?? 'Plugin „Kommende Termine“ aktivieren und in seinen Einstellungen einen Kalender hinzufügen.'",
+        "size": 14,
+        "max_lines": 4,
+        "color": "=(data.agenda.error ?? false) ? 'red' : skin.muted"
+      },
       "visible": "=data.agenda == null || (data.agenda.message ?? '') != ''"
     },
     {
